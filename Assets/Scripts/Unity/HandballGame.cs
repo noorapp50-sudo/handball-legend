@@ -25,10 +25,12 @@ namespace Handball.Unity
         private float _celebrateTimer;
         private bool _humanMode;
         private readonly PlayerModelLibrary _models = new PlayerModelLibrary();
+        // Only the bodies whose kit splits cleanly: shirt, shorts, bare legs and bare forearms. 14 keeps his
+        // long grey sleeves and 19 is in a thobe, so neither is on the roster.
         private static readonly string[] BodyFiles =
         {
-            "Male_Adult_01.glb", "Male_Adult_04.glb", "Male_Adult_06.glb", "Male_Adult_09.glb",
-            "Male_Adult_11.glb", "Male_Adult_14.glb", "Male_Adult_16.glb", "Male_Adult_19.glb",
+            "Male_Adult_01.glb", "Male_Adult_04.glb", "Male_Adult_06.glb",
+            "Male_Adult_09.glb", "Male_Adult_11.glb", "Male_Adult_16.glb",
         };
 
         public static HandballGame Instance { get; private set; }
@@ -191,7 +193,7 @@ namespace Handball.Unity
                 if (_models.Templates.TryGetValue(file, out GameObject template))
                 {
                     float scale = kv.Key.Height > 0.5f ? kv.Key.Height / 1.90f : 1f;
-                    kv.Value.AttachModel(template, scale, kv.Value.ShirtColor);
+                    kv.Value.AttachModel(template, scale, kv.Value.ShirtColor, kv.Value.ShortsColor);
                 }
                 i++;
             }

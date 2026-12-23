@@ -43,6 +43,8 @@ namespace Handball.Unity
 
         /// <summary>The colour of this player's shirt, kept so the rigged body can be tinted to match.</summary>
         public Color ShirtColor = Color.white;
+        /// <summary>The shorts colour, for a body split into a shirt and a shorts material.</summary>
+        public Color ShortsColor = Color.white;
 
         public static PlayerView Create(Player model, Transform parent, Color shirt, Color shorts)
         {
@@ -51,6 +53,7 @@ namespace Handball.Unity
             var view = go.AddComponent<PlayerView>();
             view.Model = model;
             view.ShirtColor = shirt;
+            view.ShortsColor = shorts;
             view.Build(shirt, shorts);
             return view;
         }
@@ -393,7 +396,7 @@ namespace Handball.Unity
         /// skin and head on one, clothes on the other, so tinting only the clothes gives a team kit while
         /// the face and the hands keep their real skin tone.
         /// </summary>
-        public void AttachModel(GameObject template, float heightScale, Color kitColor)
+        public void AttachModel(GameObject template, float heightScale, Color shirtColor, Color shortsColor)
         {
             if (template == null || _rig != null) return;
             _body = Instantiate(template, transform).transform;
@@ -409,10 +412,48 @@ namespace Handball.Unity
             foreach (var r in GetComponentsInChildren<Renderer>(true))
                 if (!r.transform.IsChildOf(_body)) r.enabled = false;
 
-            if (kitColor.r < 0.999f || kitColor.g < 0.999f || kitColor.b < 0.999f) TintClothes(_body, kitColor);
+            TintKit(_body, shirtColor, shortsColor);
         }
 
         public bool HasBody => _rig != null;
+
+        /// <summary>
+        /// Colours the garment materials of a split body: shirt one colour, shorts another, and the skin, the
+        /// bare legs and the face untouched. A body that was not split has no such materials and falls back to
+        /// the single tint, so an old asset still shows a team colour.
+        /// </summary>
+        private static void TintKit(Transform body, Color shirtColor, Color shortsColor)
+        {
+            bool split = false;
+            foreach (var r in body.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.materials;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (m == null) continue;
+                    string n = m.name.ToLowerInvariant();
+                    if (n.Contains("shirt"))
+                    {
+                        Apply(m, shirtColor);
+                        split = true;
+                    }
+                    else if (n.Contains("short"))
+                    {
+                        Apply(m, shortsColor);
+                        split = true;
+                    }
+                }
+                r.materials = mats;
+            }
+            if (!split) TintClothes(body, shirtColor);
+        }
+
+        private static void Apply(Material m, Color c)
+        {
+            m.color = c;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+        }
 
         private static void TintClothes(Transform body, Color kitColor)
         {
