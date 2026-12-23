@@ -231,7 +231,7 @@ namespace Handball.Unity
                 float standEdge = 3.5f + (tiers - 1) * tierDepth + tierDepth * 0.5f;   // outer face of the last row
                 float longSpan = halfL * 2f + 26f;
                 float endSpan = halfW * 2f + 26f;
-                Material wallMat = Mat(new Color(0.13f, 0.15f, 0.19f));      // dark hall shell
+                Material wallMat = Mat(new Color(0.21f, 0.24f, 0.30f));      // dark hall shell, lifted so it reads
                 Material bandMat = Mat(new Color(0.30f, 0.33f, 0.38f));      // a lit band under the roof
                 for (int side = -1; side <= 1; side += 2)
                 {

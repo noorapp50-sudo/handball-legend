@@ -145,9 +145,25 @@ namespace Handball.Unity
             QualitySettings.shadows = ShadowQuality.All;
             QualitySettings.shadowDistance = 55f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.60f, 0.64f, 0.70f);
+            RenderSettings.ambientLight = new Color(0.68f, 0.72f, 0.78f);
             RenderSettings.ambientIntensity = 1.15f;
             RenderSettings.reflectionIntensity = 0.35f;
+
+            // The lower bowl read as a black band: the stands shade themselves from the sun and flat
+            // ambient alone does not lift a dark seat or the hall shell behind them. Four shadowless
+            // fills hang over the corners of the bowl and wash the seating without touching the court.
+            float fillX = HandballSpec.HalfLength + 6.5f, fillZ = HandballSpec.HalfWidth + 6.5f;
+            for (int i = 0; i < 4; i++)
+            {
+                var fill = new GameObject("BowlFill" + i).AddComponent<Light>();
+                fill.type = LightType.Point;
+                fill.range = 46f;
+                fill.intensity = 2.6f;
+                fill.color = new Color(0.92f, 0.94f, 1f);
+                fill.shadows = LightShadows.None;
+                fill.transform.position = new Vector3(
+                    (i < 2) ? -fillX : fillX, 8.4f, (i % 2 == 0) ? -fillZ : fillZ);
+            }
         }
 
         private void CreatePlayerViews()
@@ -278,7 +294,7 @@ namespace Handball.Unity
             if (Input.GetKeyDown(KeyCode.F1)) _camDebug = !_camDebug;
             if (Input.GetKeyDown(KeyCode.C))
             {
-                CameraMode = (CameraMode + 1) % 5;
+                CameraMode = (CameraMode + 1) % 6;
                 PlayerPrefs.SetInt("handball.camera", CameraMode);
                 PlayerPrefs.Save();
             }
@@ -526,6 +542,19 @@ namespace Handball.Unity
                     // grey duct that then filled half the frame
                     wanted = new Vector3(-(halfL + 2.2f), 8.6f, ball.z * 0.2f - 2f);
                     break;
+
+                case 5:   // over the shoulder of the player you control: close enough to read the animation
+                {
+                    var mine = Engine.HumanControlled;
+                    PlayerView mineView = null;
+                    if (mine != null) _views.TryGetValue(mine, out mineView);
+                    Vector3 anchor = mineView != null ? mineView.transform.position : ball;
+                    float facing = mineView != null ? mineView.transform.eulerAngles.y : 0f;
+                    target = anchor + new Vector3(0f, 1.45f, 0f);
+                    wanted = anchor + Quaternion.Euler(0f, facing, 0f) * new Vector3(0.9f, 0f, -3.4f)
+                             + new Vector3(0f, 2.5f, 0f);
+                    break;
+                }
 
                 case 4:   // steadicam following the ball, low and close
                     // waist height with a slight downward tilt: lifting it to 5 m put the roof and the top of
@@ -804,6 +833,7 @@ namespace Handball.Unity
                     case 2: return "BEHIND GOAL";
                     case 3: return "CRANE";
                     case 4: return "STEADICAM";
+                    case 5: return "PLAYER";
                     default: return "BROADCAST";
                 }
             }

@@ -124,7 +124,7 @@ namespace Handball.Unity
                 new Color(0.55f, 0.34f, 0.18f), () => PressTackle());
             _stick = TouchStick.Create(hudRt.transform, new Vector2(0f, 0f), new Vector2(210f, 210f), 300f, font);
             MakeButton(hudRt.transform, "CAM", new Vector2(0f, 1f), new Vector2(160f, -170f), new Vector2(260f, 90f), font,
-                new Color(0.25f, 0.35f, 0.55f), () => { _game.CameraMode = (_game.CameraMode + 1) % 5; RefreshCameraLabel(); });
+                new Color(0.25f, 0.35f, 0.55f), () => { _game.CameraMode = (_game.CameraMode + 1) % 6; RefreshCameraLabel(); });
             _cameraLabel = MakeText(hudRt.transform, "CameraLabel", new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(160f, -262f), new Vector2(260f, 46f), 26, TextAnchor.MiddleCenter, font, "BROADCAST");
             _cameraLabel.color = new Color(0.80f, 0.86f, 0.95f);
@@ -455,7 +455,7 @@ namespace Handball.Unity
             MakeButton(panelGo.transform, "SKY", new Vector2(0.5f, 0.5f), new Vector2(180f, -220f), new Vector2(170f, 58f), font,
                 new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(3));
             MakeButton(panelGo.transform, "PLAYER", new Vector2(0.5f, 0.5f), new Vector2(360f, -220f), new Vector2(170f, 58f), font,
-                new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(4));
+                new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(5));
 
 
             MakeButton(panelGo.transform, "START MATCH", new Vector2(0.5f, 0.5f), new Vector2(0f, -320f), new Vector2(520f, 92f), font,
@@ -488,7 +488,8 @@ namespace Handball.Unity
                 : _selectedDefence == DefenceSystem.FiveOne ? "5-1" : "3-2-1";
             string att = _selectedAttack == AttackSystem.ThreeThree ? "3-3" : "2-4";
             string cam = _selectedCamera == 1 ? "SIDE" : _selectedCamera == 2 ? "GOAL"
-                : _selectedCamera == 3 ? "SKY" : _selectedCamera == 4 ? "PLAYER" : "TV";
+                : _selectedCamera == 3 ? "SKY" : _selectedCamera == 4 ? "STEADICAM"
+                : _selectedCamera == 5 ? "PLAYER" : "TV";
             _menuSummary.text = diff + "  ·  " + ctrl + "  ·  defence " + def + "  ·  attack " + att + "  ·  camera " + cam;
         }
 

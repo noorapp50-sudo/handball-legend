@@ -587,8 +587,8 @@ namespace Handball.Unity
             float idle = moving ? 0f : 1f;
             float sway = Mathf.Sin(_phase * 0.55f + _idPhase * 6.2832f);
             float breath = Mathf.Sin(_phase * 0.9f + _idPhase * 3.1416f);
-            float idleKnee = idle * (13f + sway * 2.5f) * (Model.IsGoalkeeper ? 1.5f : 1f);
-            float idleDrop = idle * (0.05f + sway * 0.008f) * (Model.IsGoalkeeper ? 1.4f : 1f);
+            float idleKnee = idle * (13f + sway * 2.5f) * (Model.IsGoalkeeper ? 2.2f : 1f);
+            float idleDrop = idle * (0.05f + sway * 0.008f) * (Model.IsGoalkeeper ? 1.8f : 1f);
 
             // hips carry the bob of the stride, the drop of a landing and the weight of the stance
             float bob = -Mathf.Abs(Mathf.Cos(_phase)) * 0.05f * stride - crouch - idleDrop;
@@ -624,6 +624,21 @@ namespace Handball.Unity
             // the wrist takes back most of the elbow bend, so the hand hangs instead of sticking out
             _rig.Pose(Biped.HandL, elbow * 0.7f, 0f, 0f);
             _rig.Pose(Biped.HandR, elbow * 0.7f, 0f, 0f);
+
+            // A goalkeeper's ready stance: knees already loaded above, upper arms out from the body
+            // but folded hard at the elbow, so the gloves sit in front of him at waist height. The old
+            // idle held both arms nearly straight and low, which read as a scarecrow. Blended out while
+            // he is diving (Airborne) or winding up to throw.
+            if (Model.IsGoalkeeper && Model.State != PlayerState.Airborne && _cockCache < 0.99f)
+            {
+                float k = 1f - Mathf.Clamp01(_cockCache);
+                _rig.Pose(Biped.UpperArmL, Mathf.Lerp(armSwingCache * 0.55f - 6f, -14f, k), 0f, Mathf.Lerp(-down, -4f, k));
+                _rig.Pose(Biped.UpperArmR, Mathf.Lerp(-armSwingCache * 0.5f - 6f, -14f, k), 0f, Mathf.Lerp(down, 4f, k));
+                _rig.Pose(Biped.ForearmL, Mathf.Lerp(-elbow, -78f, k), 0f, 0f);
+                _rig.Pose(Biped.ForearmR, Mathf.Lerp(-elbow, -78f, k), 0f, 0f);
+                _rig.Pose(Biped.HandL, Mathf.Lerp(elbow * 0.7f, 20f, k), 0f, 0f);
+                _rig.Pose(Biped.HandR, Mathf.Lerp(elbow * 0.7f, 20f, k), 0f, 0f);
+            }
 
             // the cocked throwing arm, blended over the cycle: the right arm back and up with the elbow
             // high, the left arm forward for balance. Values were checked by rendering the pose offline.
