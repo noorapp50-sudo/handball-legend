@@ -388,7 +388,7 @@ namespace Handball.Unity
         /// </summary>
         public void AttachModel(GameObject template, float heightScale)
         {
-            AttachModel(template, heightScale, Color.white);
+            AttachModel(template, heightScale, Color.white, Color.white);
         }
 
         /// <summary>
