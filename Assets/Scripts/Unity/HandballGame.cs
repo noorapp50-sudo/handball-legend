@@ -62,10 +62,25 @@ namespace Handball.Unity
 
         private void OnGUI()
         {
+            // F1: what the camera asked for and what the hall allowed. If the two numbers differ the clamp
+            // is doing its job; if they are equal on a frame that shows a grey wall, the cast is missing.
+            if (_camDebug)
+            {
+                if (_camStyle == null)
+                {
+                    _camStyle = new GUIStyle(GUI.skin.label) { fontSize = 18 };
+                    _camStyle.normal.textColor = Color.white;
+                }
+                GUI.color = new Color(0f, 0f, 0f, 0.55f);
+                GUI.DrawTexture(new Rect(8f, 8f, 430f, 34f), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                GUI.Label(new Rect(14f, 12f, 420f, 26f),
+                    "CAM mode " + CameraMode + "   wanted " + _camWanted.ToString("0.0") +
+                    " m   actual " + _camActual.ToString("0.0") + " m", _camStyle);
+            }
+
             if (string.IsNullOrEmpty(_bootError))
             {
-                // no stage strip: it never cleared after the first match, so it sat over the HUD in every
-                // later match, clipped at the top-left corner. The boot error label below is the one that stays.
                 return;
             }
             if (_errorStyle == null)
@@ -254,6 +269,7 @@ namespace Handball.Unity
             if (Input.GetKeyDown(KeyCode.E)) HudView.Instance?.PressPass();
             if (Input.GetKeyDown(KeyCode.Q)) HudView.Instance?.PressTackle();
             if (Input.GetKeyDown(KeyCode.Tab)) { CycleControlMode(); HudView.Instance?.RefreshModeLabelPublic(); }
+            if (Input.GetKeyDown(KeyCode.F1)) _camDebug = !_camDebug;
             if (Input.GetKeyDown(KeyCode.C))
             {
                 CameraMode = (CameraMode + 1) % 5;
@@ -457,6 +473,13 @@ namespace Handball.Unity
 
         public int CameraMode;   // 0 = broadcast director, 1 = main sideline, 2 = behind the goal, 3 = crane, 4 = follow the ball
 
+        // everything in the hall sits on the default layer, so the mask is simply "all of it". It exists as a
+        // named constant so the intent is explicit and it is one place to change if layers are ever added.
+        private const int CameraBlockers = ~0;
+        private float _camWanted, _camActual;
+        private GUIStyle _camStyle;
+        private bool _camDebug;
+
         private void UpdateCamera()
         {
             if (Cam == null) return;
@@ -509,20 +532,28 @@ namespace Handball.Unity
             wanted.z = Mathf.Clamp(wanted.z, -(halfW + 10.5f), halfW + 10.5f);
             wanted.y = Mathf.Clamp(wanted.y, 2.4f, 9.5f);   // well under the roof, which otherwise fills the frame
 
-            // the camera must not end up inside the stands, a wall or the roof: cast from the point it is
-            // looking at towards where it wants to be, and pull it in front of whatever it hits
-            Vector3 pivot = target + new Vector3(0f, 0.6f, 0f);
+            // The camera must not end up inside the stands, a wall or the roof. A thin ray slipped past the
+            // seat boxes and reported nothing, so this is a sphere cast from a pivot that is guaranteed to be
+            // in open air, followed by a check of the final position: if it is still inside something the
+            // camera walks in towards the pivot until it is clear.
+            Vector3 pivot = target + new Vector3(0f, 0.9f, 0f);
+            _camWanted = (wanted - pivot).magnitude;
             Vector3 dir = wanted - pivot;
             float dist = dir.magnitude;
-            if (dist > 1.2f)
+            if (dist > 0.01f)
             {
+                dir /= dist;
                 RaycastHit hit;
-                if (Physics.Raycast(pivot, dir / dist, out hit, dist + 0.5f))
+                if (Physics.SphereCast(pivot, 0.7f, dir, out hit, dist, CameraBlockers, QueryTriggerInteraction.Ignore))
+                    wanted = pivot + dir * Mathf.Max(1.8f, hit.distance - 0.2f);
+
+                for (int i = 0; i < 8; i++)
                 {
-                    float keep = Mathf.Max(2.2f, hit.distance - 0.7f);
-                    wanted = pivot + (dir / dist) * keep;
+                    if (!Physics.CheckSphere(wanted, 0.55f, CameraBlockers, QueryTriggerInteraction.Ignore)) break;
+                    wanted = Vector3.Lerp(wanted, pivot, 0.25f);
                 }
             }
+            _camActual = (wanted - pivot).magnitude;
 
             if (cut)
             {

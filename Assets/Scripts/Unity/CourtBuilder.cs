@@ -173,6 +173,15 @@ namespace Handball.Unity
         }
 
 
+        /// <summary>Most of the stand sits, a fifth stands, the rest have their arms up.</summary>
+        private static CrowdBuilder.Pose PoseFor(int hash)
+        {
+            int k = hash % 10;
+            if (k < 7) return CrowdBuilder.Pose.Seated;
+            if (k < 9) return CrowdBuilder.Pose.Standing;
+            return CrowdBuilder.Pose.Cheering;
+        }
+
         /// <summary>Stands, advertising boards and the roof: the hall the court sits in.</summary>
         private static void BuildArena()
         {
@@ -335,30 +344,34 @@ namespace Handball.Unity
                     float y = 0.3f + tier * tierRise + 0.30f;
                     float width = 2f + tier * 2f * tierDepth;
 
-                    // long sides: fewer spectators on a phone, where every cube costs fill rate
-                    int seats = Application.isMobilePlatform ? 16 : 26;
+                    // people, not cubes: each seat gets a torso, a head, legs and arms, and one of three
+                    // poses so the stand has some life in it
+                    int seats = Application.isMobilePlatform ? 14 : 22;
                     for (int s = 0; s < seats; s++)
                     {
                         if ((s * 7 + tier * 3 + side) % 11 == 0) continue;   // empty seats
                         float x = Mathf.Lerp(-(halfL + width * 0.5f), halfL + width * 0.5f, (s + 0.5f) / seats);
                         int hash = (s * 31 + tier * 17 + (side + 2) * 7) & 0x7fffffff;
                         Material m = crowdMats[hash % crowdMats.Length];
-                        float h = 0.55f + 0.10f * ((hash >> 3) % 4);
-                        Crowd.Add(Box(root, new Vector3(x, y + h * 0.5f, side * (halfW + offset)),
-                            new Vector3(0.42f, h, 0.34f), m));
+                        CrowdBuilder.Pose pose = PoseFor(hash);
+                        float jitter = 0.02f * (((hash >> 5) % 5) - 2);
+                        Crowd.Add(CrowdBuilder.Place(root,
+                            new Vector3(x + jitter, y - 0.30f, side * (halfW + offset)),
+                            side > 0 ? 180f : 0f, pose, m));
                     }
 
                     // behind the goals
-                    int endSeats = Application.isMobilePlatform ? 7 : 11;
+                    int endSeats = Application.isMobilePlatform ? 6 : 9;
                     for (int s = 0; s < endSeats; s++)
                     {
                         if ((s * 5 + tier) % 9 == 0) continue;
                         float z = Mathf.Lerp(-(halfW + width * 0.5f), halfW + width * 0.5f, (s + 0.5f) / endSeats);
                         int hash = (s * 23 + tier * 13 + (side + 2) * 5) & 0x7fffffff;
                         Material m = crowdMats[hash % crowdMats.Length];
-                        float h = 0.55f + 0.10f * ((hash >> 3) % 4);
-                        Crowd.Add(Box(root, new Vector3(side * (halfL + offset), y + h * 0.5f, z),
-                            new Vector3(0.34f, h, 0.42f), m));
+                        CrowdBuilder.Pose pose = PoseFor(hash);
+                        Crowd.Add(CrowdBuilder.Place(root,
+                            new Vector3(side * (halfL + offset), y - 0.30f, z),
+                            side > 0 ? 90f : -90f, pose, m));
                     }
                 }
             }
