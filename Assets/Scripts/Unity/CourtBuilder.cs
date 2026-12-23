@@ -273,6 +273,55 @@ namespace Handball.Unity
                 Box(root, new Vector3(halfL + 1.6f, 0.55f, z), new Vector3(0.12f, 1.1f, (halfW * 2f + 3f) / 6f - 0.15f), mat);
             }
 
+            // ---- the ceiling: trusses across the hall, floodlights that light the court, sponsor panels
+            // A single grey slab over the whole arena was the last thing that read as "not finished". These
+            // sit under the roof at 16.5 m and above every camera the director can cut to.
+            {
+                Material trussMat = Mat(new Color(0.20f, 0.22f, 0.25f));
+                Material lampMat = Mat(new Color(1f, 0.97f, 0.86f));
+                Material panelA = Mat(new Color(0.10f, 0.35f, 0.75f));
+                Material panelB = Mat(new Color(0.85f, 0.20f, 0.18f));
+                Material panelC = Mat(new Color(0.95f, 0.95f, 0.95f));
+
+                // four trusses running the length of the hall, with diagonal bracing between the chords
+                for (int k = -2; k <= 2; k++)
+                {
+                    if (k == 0) continue;
+                    float z = k * (halfW * 0.5f);
+                    Box(root, new Vector3(0f, 15.2f, z), new Vector3(halfL * 2f + 12f, 0.22f, 0.22f), trussMat);
+                    Box(root, new Vector3(0f, 14.4f, z), new Vector3(halfL * 2f + 12f, 0.16f, 0.16f), trussMat);
+                    for (int d = -8; d <= 8; d++)
+                        Box(root, new Vector3(d * 2.6f, 14.8f, z), new Vector3(0.10f, 1.0f, 0.10f), trussMat);
+                }
+                // cross members, so the ceiling reads as a structure and not as stripes
+                for (int k = -6; k <= 6; k++)
+                    Box(root, new Vector3(k * 3.2f, 15.2f, 0f), new Vector3(0.16f, 0.16f, halfW * 2f + 8f), trussMat);
+
+                // floodlight clusters: four banks of lamps, each pointing at the court
+                for (int i = -1; i <= 1; i += 2)
+                {
+                    for (int j = -1; j <= 1; j += 2)
+                    {
+                        float x = i * halfL * 0.55f, z = j * halfW * 0.55f;
+                        Box(root, new Vector3(x, 14.9f, z), new Vector3(3.4f, 0.30f, 1.5f), trussMat);
+                        for (int l = 0; l < 4; l++)
+                            Box(root, new Vector3(x - 1.2f + l * 0.8f, 14.68f, z),
+                                new Vector3(0.62f, 0.16f, 1.2f), lampMat);
+                    }
+                }
+
+                // sponsor panels hung between the trusses, alternating colours so the roof has rhythm
+                Material[] panels = { panelA, panelB, panelC };
+                for (int k = -5; k <= 5; k++)
+                {
+                    Material pm = panels[(k + 5) % 3];
+                    Box(root, new Vector3(k * 3.4f, 14.55f, -(halfW * 0.52f)),
+                        new Vector3(2.6f, 0.9f, 0.08f), pm);
+                    Box(root, new Vector3(k * 3.4f, 14.55f, halfW * 0.52f),
+                        new Vector3(2.6f, 0.9f, 0.08f), pm);
+                }
+            }
+
             // roof and light panels
             // the roof sits high enough to stay out of the player camera's frame; at 12.5 m it filled the top
             // half of the screen with a black slab

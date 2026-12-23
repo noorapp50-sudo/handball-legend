@@ -20,6 +20,10 @@ namespace Handball.Unity
         private Transform _thighR, _shinR, _footR;
 
         private float _phase;
+        // each player runs off his own clock and amplitude, so the team does not march in step
+        private float _idPhase;
+        private float _idGain = 1f;
+        private bool _phaseStarted;
         private float _armSwing;
         private float _kneeLift;
         private float armSwingCache;
@@ -38,6 +42,11 @@ namespace Handball.Unity
 
         // a real rigged body, when one was loaded; the primitive body is hidden behind it
         private BoneRig _rig;
+        // a soft blob under the feet: on a web build a second shadow-casting light is not worth its frame
+        // time, and without any shadow a man reads as a sticker pasted on the floor
+        private Transform _shadow;
+        private static Texture2D _shadowTex;
+        private static Material _shadowMat;
         private Transform _body;
         private Transform _bodyRoot;
 
@@ -56,6 +65,58 @@ namespace Handball.Unity
             view.ShortsColor = shorts;
             view.Build(shirt, shorts);
             return view;
+        }
+
+        private static Texture2D ShadowTexture()
+        {
+            if (_shadowTex != null) return _shadowTex;
+            const int n = 64;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2f - 1f, dy = (y + 0.5f) / n * 2f - 1f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    // solid in the middle, gone by the rim: the soft edge is what makes it read as a shadow
+                    float a = Mathf.Clamp01(1f - r);
+                    a = a * a * 0.85f;
+                    tex.SetPixel(x, y, new Color(0f, 0f, 0f, a));
+                }
+            }
+            tex.Apply();
+            _shadowTex = tex;
+            return tex;
+        }
+
+        private static Material ShadowMaterial()
+        {
+            if (_shadowMat != null) return _shadowMat;
+            var m = new Material(MatchShader.Lit);
+            m.name = "BlobShadow";
+            m.mainTexture = ShadowTexture();
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", ShadowTexture());
+            Color black = new Color(0f, 0f, 0f, 1f);
+            m.color = black;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", black);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0f);
+            // URP Lit only blends when it is told it is transparent; the keywords and the blend state are
+            // what the inspector would set. If this shader does not expose them the shadow stays opaque and
+            // a flat dark disc, which still reads as a shadow from the stands.
+            if (m.HasProperty("_Surface"))
+            {
+                m.SetFloat("_Surface", 1f);
+                m.SetFloat("_Blend", 0f);
+                m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                m.SetFloat("_ZWrite", 0f);
+                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                m.DisableKeyword("_ALPHATEST_ON");
+                m.renderQueue = 3000;
+            }
+            _shadowMat = m;
+            return m;
         }
 
         private static Material Mat(Color c)
@@ -79,8 +140,26 @@ namespace Handball.Unity
             return go.transform;
         }
 
+        private void BuildShadow()
+        {
+            if (_shadow != null) return;
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            quad.name = "Shadow";
+            Object.Destroy(quad.GetComponent<Collider>());
+            quad.transform.SetParent(transform, false);
+            quad.transform.localPosition = new Vector3(0f, 0.015f, 0f);
+            quad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            quad.transform.localScale = new Vector3(1.25f, 1.25f, 1f);
+            var r = quad.GetComponent<Renderer>();
+            r.sharedMaterial = ShadowMaterial();
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            _shadow = quad.transform;
+        }
+
         private void Build(Color shirtColor, Color shortsColor)
         {
+            BuildShadow();
             // every player gets his own skin tone and boots, and the rig is scaled to his real height
             float[] tones = { 0.36f, 0.45f, 0.55f, 0.63f, 0.72f, 0.80f };
             int playerId = Model != null ? Model.Id : 0;
@@ -229,14 +308,34 @@ namespace Handball.Unity
             _yaw = Mathf.LerpAngle(_yaw, targetYaw, 1f - Mathf.Exp(-11f * dt));
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
 
+            if (!_phaseStarted)
+            {
+                _phaseStarted = true;
+                int id = Model.Id < 0 ? -Model.Id : Model.Id;
+                _idPhase = (id * 0.618034f) % 1f;          // golden-ratio spread: no two players in step
+                _idGain = 0.9f + ((id * 7) % 5) * 0.05f;   // 0.90 .. 1.10
+                _phase = _idPhase * Mathf.PI * 2f;
+            }
+
+            if (_shadow != null)
+            {
+                // the shadow stays on the floor while he is in the air, and tightens as he rises
+                float air = Mathf.Clamp01(Model.Position.Y / 1.2f);
+                float s = 1.25f * (1f - 0.35f * air);
+                _shadow.localScale = new Vector3(s, s, 1f);
+                _shadow.localPosition = new Vector3(0f, 0.015f, 0f);
+            }
+
             float speed = Model.Velocity.LengthXZ;
             bool moving = speed > 0.35f;
             // a tired player takes shorter, slower strides
             float tired = 1f - Mathf.Clamp01(Model.Stamina);
             _phase += dt * (3.2f + speed * 1.9f) * (1f - 0.14f * tired);
 
-            float stride = moving ? Mathf.Clamp(speed / 8f, 0.15f, 1f) : 0f;
-            stride *= 1f - 0.12f * tired;
+            float stride = moving ? Mathf.Clamp(speed / 5.5f, 0.3f, 1f) : 0f;
+            stride *= (1f - 0.12f * tired) * _idGain;
+            // standing still is a stance, not a mannequin: this is the weight that the idle pose uses
+            float idle = moving ? 0f : 1f;
 
             // landing: a jump shot or a dive ends in a crouch that absorbs the impact
             if (Model.State == PlayerState.Airborne)
@@ -255,11 +354,11 @@ namespace Handball.Unity
             Vector3 localVel = transform.InverseTransformDirection(new Vector3(Model.Velocity.X, 0f, Model.Velocity.Z));
             float rollTarget = Mathf.Clamp(-localVel.x * 2.0f, -13f, 13f) * stride;
             _lateralRoll = Mathf.Lerp(_lateralRoll, rollTarget, 1f - Mathf.Exp(-7f * dt));
-            float swing = Mathf.Sin(_phase) * 42f * stride;
-            float knee = Mathf.Max(0f, Mathf.Sin(_phase + 0.6f)) * 55f * stride;
+            float swing = Mathf.Sin(_phase) * 58f * stride;
+            float knee = Mathf.Max(0f, Mathf.Sin(_phase + 0.6f)) * 85f * stride;
 
             // shooting wind-up and blocking override the arm cycle
-            float armTarget = -swing * 0.85f;
+            float armTarget = -swing * 0.95f;
             float armRaise = 0f;
             switch (Model.State)
             {
@@ -354,7 +453,7 @@ namespace Handball.Unity
             if (_spine != null)
             {
                 // lean into the run, twist the shoulders against the legs, and keep the head level
-                float lean = moving ? Mathf.Clamp(speed * 1.7f, 0f, 16f) : 0f;
+                float lean = moving ? Mathf.Clamp(speed * 3.4f, 0f, 22f) : 7f;
                 lean += 9f * tired + crouch * 90f;          // tired players hunch, landings fold forward
                 float twist = Mathf.Sin(_phase) * 6f * stride;
                 _spine.localRotation = Quaternion.Euler(lean, twist, _lateralRoll);
@@ -483,8 +582,16 @@ namespace Handball.Unity
         {
             if (_rig == null) return;
 
-            // hips carry the bob of the stride and the drop of a landing
-            float bob = -Mathf.Abs(Mathf.Cos(_phase)) * 0.05f * stride - crouch;
+            // Standing still is a stance, not a rest pose: knees bent, weight low, a slow shift from foot to
+            // foot and a breath in the chest, so a team waiting for the ball is not a row of statues.
+            float idle = moving ? 0f : 1f;
+            float sway = Mathf.Sin(_phase * 0.55f + _idPhase * 6.2832f);
+            float breath = Mathf.Sin(_phase * 0.9f + _idPhase * 3.1416f);
+            float idleKnee = idle * (13f + sway * 2.5f) * (Model.IsGoalkeeper ? 1.5f : 1f);
+            float idleDrop = idle * (0.05f + sway * 0.008f) * (Model.IsGoalkeeper ? 1.4f : 1f);
+
+            // hips carry the bob of the stride, the drop of a landing and the weight of the stance
+            float bob = -Mathf.Abs(Mathf.Cos(_phase)) * 0.05f * stride - crouch - idleDrop;
             _bodyRoot.localPosition = new Vector3(0f, bob, 0f);
 
             float dive = 0f;
@@ -492,15 +599,15 @@ namespace Handball.Unity
                 dive = Model.Velocity.Z >= 0f ? -40f : 40f;
             _rig.Pose(Biped.Hips, 0f, 0f, dive + _lateralRoll * 0.35f);
 
-            _rig.Pose(Biped.Spine, lean * 0.55f, twist, _lateralRoll * 0.5f);
+            _rig.Pose(Biped.Spine, lean * 0.55f + breath * 0.9f, twist, _lateralRoll * 0.5f + sway * 1.6f);
             _rig.Pose(Biped.Chest, -lean * 0.25f, -twist * 0.5f, 0f);
             _rig.Pose(Biped.Neck, -lean * 0.45f, -twist * 0.35f, 0f);
 
             // legs: negative pitch swings the thigh forward, positive knee bends the calf back
-            _rig.Pose(Biped.ThighL, -swing, 0f, -3f);
-            _rig.Pose(Biped.ThighR, swing, 0f, 3f);
-            _rig.Pose(Biped.CalfL, knee, 0f, 0f);
-            _rig.Pose(Biped.CalfR, Mathf.Max(0f, Mathf.Sin(_phase + 3.7f)) * 55f * stride + crouch * 120f, 0f, 0f);
+            _rig.Pose(Biped.ThighL, -swing - idleKnee * 0.45f, 0f, -3f);
+            _rig.Pose(Biped.ThighR, swing - idleKnee * 0.45f, 0f, 3f);
+            _rig.Pose(Biped.CalfL, knee + idleKnee, 0f, 0f);
+            _rig.Pose(Biped.CalfR, Mathf.Max(0f, Mathf.Sin(_phase + 3.7f)) * 85f * stride + crouch * 120f + idleKnee, 0f, 0f);
             _rig.Pose(Biped.FootL, -knee * 0.3f, 0f, 0f);
             _rig.Pose(Biped.FootR, -crouch * 60f, 0f, 0f);
 
@@ -511,7 +618,7 @@ namespace Handball.Unity
             float down = 34f - raise * 0.55f;
             _rig.Pose(Biped.UpperArmL, armSwingCache * 0.55f - 6f, 0f, -down);
             _rig.Pose(Biped.UpperArmR, -armSwingCache * 0.5f - 6f, 0f, down);
-            float elbow = 10f + Mathf.Abs(armSwingCache) * 0.16f + (tired * 8f);
+            float elbow = 10f + Mathf.Abs(armSwingCache) * 0.16f + (tired * 8f) + idle * 12f;
             _rig.Pose(Biped.ForearmL, -elbow, 0f, 0f);
             _rig.Pose(Biped.ForearmR, -elbow, 0f, 0f);
 
