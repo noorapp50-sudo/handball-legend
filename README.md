@@ -7,7 +7,7 @@ official IHF dimensions.
 ## Open it
 
 1. Unity **6000.0.32f1** (Unity 6 LTS), Built-in Render Pipeline, no extra packages needed.
-2. Open the folder `HandballLegend` as a project, then open `Assets/Scenes/Main.unity` and press Play.
+2. Open this folder as a project, then open `Assets/Scenes/Main.unity` and press Play.
    The game builds itself at runtime: court, goals, players, ball, camera, HUD. Nothing needs wiring.
 3. Menu **Handball ▸ Configure Player Settings**, then **Handball ▸ Build Android APK**
    (or **Build WebGL**). CLI: `-executeMethod Handball.EditorTools.HandballBuild.CliBuildAndroid`.
