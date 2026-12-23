@@ -24,6 +24,9 @@ namespace Handball.Unity
         private float _kneeLift;
         private float armSwingCache;
         private float armRaiseCache;
+        // 0 = normal arm cycle, 1 = the arm cocked back for a throw. Blended, not switched, so the arm
+        // travels instead of snapping.
+        private float _cockCache;
         private float _lean, _twist;
 
         // body animation state that has to survive between frames
@@ -299,6 +302,8 @@ namespace Handball.Unity
 
             armSwingCache = _armSwing;
             armRaiseCache = armRaise;
+            bool cocked = Model.State == PlayerState.WindUp || Model.State == PlayerState.Airborne;
+            _cockCache = Mathf.Lerp(_cockCache, cocked ? 1f : 0f, 1f - Mathf.Exp(-9f * dt));
 
             if (_thighL != null && Model.State == PlayerState.Airborne)
             {
@@ -468,6 +473,19 @@ namespace Handball.Unity
             float elbow = 10f + Mathf.Abs(armSwingCache) * 0.16f + (tired * 8f);
             _rig.Pose(Biped.ForearmL, -elbow, 0f, 0f);
             _rig.Pose(Biped.ForearmR, -elbow, 0f, 0f);
+
+            // the cocked throwing arm, blended over the cycle: the right arm back and up with the elbow
+            // high, the left arm forward for balance. Values were checked by rendering the pose offline.
+            if (_cockCache > 0.01f)
+            {
+                float c = _cockCache;
+                _rig.Pose(Biped.UpperArmR, Mathf.Lerp(-armSwingCache * 0.5f - 6f, 140f, c), 0f,
+                    Mathf.Lerp(down, 20f, c));
+                _rig.Pose(Biped.ForearmR, Mathf.Lerp(-elbow, -90f, c), 0f, 0f);
+                _rig.Pose(Biped.UpperArmL, Mathf.Lerp(armSwingCache * 0.55f - 6f, -70f, c), 0f,
+                    Mathf.Lerp(-down, -34f, c));
+                _rig.Pose(Biped.ForearmL, Mathf.Lerp(-elbow, -60f, c), 0f, 0f);
+            }
         }
     }
 }
