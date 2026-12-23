@@ -311,14 +311,18 @@ namespace Handball.Unity
             for (int i = -1; i <= 1; i += 2)
             {
                 float z = i * (halfW + 2.4f);
-                Box(root, new Vector3(0f, 10.9f, z), new Vector3(halfL * 1.9f, 0.55f, 0.55f), duct);
+                // solid: a grey box the camera can put its lens against must be visible to the cast, and the
+                // extractors on the end walls were the slab F1 kept naming at 1.7 m
+                Box(root, new Vector3(0f, 10.9f, z), new Vector3(halfL * 1.9f, 0.55f, 0.55f), duct, true);
                 for (int k = -6; k <= 6; k++)
                     Box(root, new Vector3(k * 2.6f, 10.6f, z), new Vector3(0.9f, 0.08f, 0.5f), grille);
             }
             for (int i = -1; i <= 1; i += 2)
             {
                 float x = i * (halfL + 4.2f);
-                Box(root, new Vector3(x, 8.4f, 0f), new Vector3(0.4f, 1.6f, 3.2f), duct);
+                // the extractor sits on the end wall at eye height for the crane: solid, and the camera clamp
+                // below keeps the lens off it
+                Box(root, new Vector3(x, 8.4f, 0f), new Vector3(0.4f, 1.6f, 3.2f), duct, true);
                 for (int k = -2; k <= 2; k++)
                     Box(root, new Vector3(x, 8.4f + k * 0.32f, 0f), new Vector3(0.12f, 0.10f, 2.8f), grille);
             }

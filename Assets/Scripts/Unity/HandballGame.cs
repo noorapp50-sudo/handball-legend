@@ -520,7 +520,9 @@ namespace Handball.Unity
                     // the roof sits at 12.5 m and covers the whole hall, so a crane above it frames the roof
                     // top and nothing else: that was the flat grey void after kickoff, and cycling the
                     // camera cured it because every other angle sits under the roof
-                    wanted = new Vector3(-(halfL + 6f), 11f, ball.z * 0.2f - 2f);
+                    // in front of the end-wall extractor, not behind it: at x -26 the lens sat 1.8 m from a
+                    // grey duct that then filled half the frame
+                    wanted = new Vector3(-(halfL + 2.2f), 8.6f, ball.z * 0.2f - 2f);
                     break;
 
                 case 4:   // steadicam following the ball, low and close
@@ -538,11 +540,15 @@ namespace Handball.Unity
 
             // the camera stays inside the hall: the steadicam used to follow the ball out through the
             // boards and end up in the crowd, half the frame filled with seats
-            wanted.x = Mathf.Clamp(wanted.x, -(halfL + 9.6f), halfL + 9.6f);
+            // The hall's box, a metre inside the walls, and under the supply ducts at 10.9 m. This is the
+            // guarantee: even if a cast misses, the camera cannot leave the building or climb into the roof
+            // clutter, which is how it ended up outside at x -26 looking through a grey extractor.
+            float maxX = halfL + 9.4f, maxZ = halfW + 9.4f;
+            wanted.x = Mathf.Clamp(wanted.x, -maxX, maxX);
             // the hall's walls sit at halfW + 10.1, so the camera stops short of them: 10.5 put it inside the
             // wall, where the wall filled the frame and the cast could not report it
-            wanted.z = Mathf.Clamp(wanted.z, -(halfW + 9.6f), halfW + 9.6f);
-            wanted.y = Mathf.Clamp(wanted.y, 2.4f, 9.5f);   // well under the roof, which otherwise fills the frame
+            wanted.z = Mathf.Clamp(wanted.z, -maxZ, maxZ);
+            wanted.y = Mathf.Clamp(wanted.y, 2.4f, 8.8f);   // under the ducts at 10.9 m, not just under the roof
 
             // The camera must not end up inside the stands, a wall or the roof. A thin ray slipped past the
             // seat boxes and reported nothing, so this is a sphere cast from a pivot that is guaranteed to be
@@ -559,6 +565,20 @@ namespace Handball.Unity
                 if (Physics.SphereCast(pivot, 0.7f, dir, out hit, dist, CameraBlockers, QueryTriggerInteraction.Ignore))
                     wanted = pivot + dir * Mathf.Max(1.8f, hit.distance - 0.2f);
 
+                // Six probes down the segment. The single cast above can slip past a thin box, and a missed
+                // hit leaves the lens inside it with nothing reported; the probes stop at the last clear
+                // sample instead, which is the same answer the cast would have given had it seen the box.
+                float clear = 1f;
+                for (int i = 1; i <= 6; i++)
+                {
+                    float t = i / 6f;
+                    if (Physics.CheckSphere(Vector3.Lerp(pivot, wanted, t), 0.45f, CameraBlockers, QueryTriggerInteraction.Ignore))
+                    {
+                        clear = (i - 1) / 6f;
+                        break;
+                    }
+                }
+                if (clear < 1f) wanted = Vector3.Lerp(pivot, wanted, clear);
                 for (int i = 0; i < 8; i++)
                 {
                     if (!Physics.CheckSphere(wanted, 0.55f, CameraBlockers, QueryTriggerInteraction.Ignore)) break;
