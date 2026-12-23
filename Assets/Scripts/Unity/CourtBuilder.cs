@@ -277,8 +277,12 @@ namespace Handball.Unity
             // A single grey slab over the whole arena was the last thing that read as "not finished". These
             // sit under the roof at 16.5 m and above every camera the director can cut to.
             {
-                Material trussMat = Mat(new Color(0.20f, 0.22f, 0.25f));
+                Material trussMat = Mat(new Color(0.26f, 0.28f, 0.31f));
                 Material lampMat = Mat(new Color(1f, 0.97f, 0.86f));
+                // a bright material under a roof reads as grey plastic: emission is what makes a lamp look
+                // lit on a web build with no post processing
+                lampMat.EnableKeyword("_EMISSION");
+                lampMat.SetColor("_EmissionColor", new Color(2.4f, 2.26f, 1.87f));
                 Material panelA = Mat(new Color(0.10f, 0.35f, 0.75f));
                 Material panelB = Mat(new Color(0.85f, 0.20f, 0.18f));
                 Material panelC = Mat(new Color(0.95f, 0.95f, 0.95f));

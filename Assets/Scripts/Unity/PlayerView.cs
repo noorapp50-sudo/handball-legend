@@ -621,18 +621,24 @@ namespace Handball.Unity
             float elbow = 10f + Mathf.Abs(armSwingCache) * 0.16f + (tired * 8f) + idle * 12f;
             _rig.Pose(Biped.ForearmL, -elbow, 0f, 0f);
             _rig.Pose(Biped.ForearmR, -elbow, 0f, 0f);
+            // the wrist takes back most of the elbow bend, so the hand hangs instead of sticking out
+            _rig.Pose(Biped.HandL, elbow * 0.7f, 0f, 0f);
+            _rig.Pose(Biped.HandR, elbow * 0.7f, 0f, 0f);
 
             // the cocked throwing arm, blended over the cycle: the right arm back and up with the elbow
             // high, the left arm forward for balance. Values were checked by rendering the pose offline.
             if (_cockCache > 0.01f)
             {
                 float c = _cockCache;
-                _rig.Pose(Biped.UpperArmR, Mathf.Lerp(-armSwingCache * 0.5f - 6f, 140f, c), 0f,
-                    Mathf.Lerp(down, 20f, c));
-                _rig.Pose(Biped.ForearmR, Mathf.Lerp(-elbow, -90f, c), 0f, 0f);
-                _rig.Pose(Biped.UpperArmL, Mathf.Lerp(armSwingCache * 0.55f - 6f, -70f, c), 0f,
-                    Mathf.Lerp(-down, -34f, c));
-                _rig.Pose(Biped.ForearmL, Mathf.Lerp(-elbow, -60f, c), 0f, 0f);
+                // The wind-up: the elbow lifted out to shoulder height and slightly behind, the forearm
+                // folded up so the hand sits beside the head, the off arm across the chest for balance.
+                // A pitch of 140 pointed the arm straight up behind him, which is what read wrong.
+                _rig.Pose(Biped.UpperArmR, Mathf.Lerp(-armSwingCache * 0.5f - 6f, -45f, c), 0f,
+                    Mathf.Lerp(down, 88f, c));
+                _rig.Pose(Biped.ForearmR, Mathf.Lerp(-elbow, -95f, c), 0f, 0f);
+                _rig.Pose(Biped.UpperArmL, Mathf.Lerp(armSwingCache * 0.55f - 6f, 45f, c), 0f,
+                    Mathf.Lerp(-down, -50f, c));
+                _rig.Pose(Biped.ForearmL, Mathf.Lerp(-elbow, -70f, c), 0f, 0f);
             }
         }
     }
