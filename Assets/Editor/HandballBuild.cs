@@ -98,6 +98,54 @@ namespace Handball.EditorTools
             Report(UnityEditor.BuildPipeline.BuildPlayer(options));
         }
 
+        /// <summary>
+        /// Runs on every build, including the cloud ones. Cloud Build has no custom build method set on
+        /// this target, so ConfigurePlayerSettings never ran there: the player settings came from the
+        /// cloud defaults and the physics module was stripped, which is why every CreatePrimitive logged
+        /// "Can't add component because class 'BoxCollider' doesn't exist".
+        /// </summary>
+        public class PhysicsModuleKeep : IPreprocessBuildWithReport
+        {
+            public int callbackOrder { get { return -1000; } }
+
+            public void OnPreprocessBuild(BuildReport report)
+            {
+                try
+                {
+                    PlayerSettings.stripEngineCode = false;
+                    Debug.Log("[Handball] stripEngineCode set to " + PlayerSettings.stripEngineCode);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[Handball] could not set stripEngineCode: " + e.Message);
+                }
+
+                // Belt and braces: engine module stripping is decided from what the scenes reference, and
+                // this game builds every collider at runtime. Writing the three collider types into the
+                // scene keeps Physics in the build even if the setting above is ignored.
+                try
+                {
+                    var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(
+                        ScenePath, UnityEditor.SceneManagement.OpenSceneMode.Single);
+                    var keep = new GameObject("PhysicsModuleKeep");
+                    keep.transform.position = new Vector3(0f, -500f, 0f);
+                    var box = keep.AddComponent<BoxCollider>();
+                    var sphere = keep.AddComponent<SphereCollider>();
+                    var capsule = keep.AddComponent<CapsuleCollider>();
+                    box.enabled = false;
+                    sphere.enabled = false;
+                    capsule.enabled = false;
+                    UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+                    UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+                    Debug.Log("[Handball] physics keep object written to " + ScenePath);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[Handball] physics keep object failed: " + e.Message);
+                }
+            }
+        }
+
         private static void Report(BuildReport report)
         {
             if (report.summary.result != BuildResult.Succeeded)

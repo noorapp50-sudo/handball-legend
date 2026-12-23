@@ -22,6 +22,7 @@ namespace Handball.Unity
         private Text _statusText;
         private GameObject _lowerThird;
         private Text _ltHome, _ltAway, _ltScore, _ltClock;
+        private Text _menuSummary;
         private Text _playerTag;
         private Image _staminaFill;
         private GameObject _staminaBar;
@@ -115,13 +116,15 @@ namespace Handball.Unity
                 new Color(0.15f, 0.45f, 0.85f), () => PressPass());
             MakeButton(hudRt.transform, "Shoot", new Vector2(1f, 0f), new Vector2(-160f, 370f), new Vector2(220f, 150f), font,
                 new Color(0.85f, 0.35f, 0.15f), () => BeginShoot());
-            MakeButton(hudRt.transform, "Tackle", new Vector2(0f, 0f), new Vector2(170f, 220f), new Vector2(220f, 120f), font,
-                new Color(0.30f, 0.30f, 0.34f), () => PressTackle());
+            // clear of the movement stick: it is a 300 px circle centred at 210,210, so the button used to sit
+            // inside it and read as a faded panel behind the stick
+            MakeButton(hudRt.transform, "Tackle", new Vector2(0f, 0f), new Vector2(640f, 240f), new Vector2(220f, 120f), font,
+                new Color(0.55f, 0.34f, 0.18f), () => PressTackle());
             _stick = TouchStick.Create(hudRt.transform, new Vector2(0f, 0f), new Vector2(210f, 210f), 300f, font);
             MakeButton(hudRt.transform, "CAM", new Vector2(0f, 1f), new Vector2(160f, -170f), new Vector2(260f, 90f), font,
                 new Color(0.25f, 0.35f, 0.55f), () => { _game.CameraMode = (_game.CameraMode + 1) % 5; RefreshCameraLabel(); });
             _cameraLabel = MakeText(hudRt.transform, "CameraLabel", new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(160f, -235f), new Vector2(260f, 50f), 26, TextAnchor.MiddleCenter, font, "BROADCAST");
+                new Vector2(160f, -262f), new Vector2(260f, 46f), 26, TextAnchor.MiddleCenter, font, "BROADCAST");
             _cameraLabel.color = new Color(0.80f, 0.86f, 0.95f);
             MakeButton(hudRt.transform, "T/O", new Vector2(1f, 1f), new Vector2(-190f, -170f), new Vector2(110f, 70f), font,
                 new Color(0.45f, 0.30f, 0.20f), () => _game.CallTimeout());
@@ -196,10 +199,12 @@ namespace Handball.Unity
             var root = new GameObject("LowerThird");
             root.transform.SetParent(parent, false);
             var rt = root.AddComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(0f, 0f);
-            rt.pivot = new Vector2(0f, 0f);
-            rt.anchoredPosition = new Vector2(48f, 48f);
+            // bottom centre: at the bottom left it sat under the movement stick, a 300 px circle centred at
+            // 210,210, so half of the strip was hidden behind it
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, 40f);
             rt.sizeDelta = new Vector2(620f, 96f);
             _lowerThird = root;
 
@@ -417,15 +422,11 @@ namespace Handball.Unity
                 new Color(0.24f, 0.50f, 0.36f), () => SelectControl(ControlMode.Player));
             MakeButton(panelGo.transform, "GOALKEEPER", new Vector2(0.5f, 0.5f), new Vector2(330f, 80f), new Vector2(300f, 74f), font,
                 new Color(0.55f, 0.40f, 0.16f), () => SelectControl(ControlMode.Goalkeeper));
-            _controlLabel = MakeText(panelGo.transform, "CtrlNow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 28f), new Vector2(900f, 34f), 22, TextAnchor.MiddleCenter, font, "you control: whole team");
-            _controlLabel.color = new Color(0.72f, 0.82f, 0.94f);
+
 
             MakeText(panelGo.transform, "DefLabel", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(0f, -25f), new Vector2(900f, 36f), 24, TextAnchor.MiddleCenter, font, "DEFENCE");
-            _defenceNow = MakeText(panelGo.transform, "DefNow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(560f, -25f), new Vector2(200f, 34f), 24, TextAnchor.MiddleCenter, font, "6-0");
-            _defenceNow.color = new Color(0.82f, 0.92f, 1f);
+
             MakeButton(panelGo.transform, "6-0", new Vector2(0.5f, 0.5f), new Vector2(-330f, -88f), new Vector2(280f, 60f), font,
                 new Color(0.20f, 0.40f, 0.62f), () => SelectDefence(DefenceSystem.SixZero));
             MakeButton(panelGo.transform, "5-1", new Vector2(0.5f, 0.5f), new Vector2(0f, -88f), new Vector2(280f, 60f), font,
@@ -439,9 +440,7 @@ namespace Handball.Unity
                 new Color(0.26f, 0.42f, 0.34f), () => SelectAttack(AttackSystem.ThreeThree));
             MakeButton(panelGo.transform, "2-4", new Vector2(0.5f, 0.5f), new Vector2(70f, -155f), new Vector2(200f, 60f), font,
                 new Color(0.34f, 0.42f, 0.30f), () => SelectAttack(AttackSystem.TwoFour));
-            _attackNow = MakeText(panelGo.transform, "AttNow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(300f, -155f), new Vector2(160f, 34f), 24, TextAnchor.MiddleCenter, font, "3-3");
-            _attackNow.color = new Color(0.86f, 1f, 0.90f);
+
 
             MakeText(panelGo.transform, "CamLabel", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(-560f, -220f), new Vector2(200f, 36f), 24, TextAnchor.MiddleCenter, font, "CAMERA");
@@ -455,12 +454,17 @@ namespace Handball.Unity
                 new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(3));
             MakeButton(panelGo.transform, "PLAYER", new Vector2(0.5f, 0.5f), new Vector2(360f, -220f), new Vector2(170f, 58f), font,
                 new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(4));
-            _cameraNow = MakeText(panelGo.transform, "CamNow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(570f, -220f), new Vector2(140f, 34f), 24, TextAnchor.MiddleCenter, font, "TV");
-            _cameraNow.color = new Color(0.86f, 0.90f, 1f);
+
 
             MakeButton(panelGo.transform, "START MATCH", new Vector2(0.5f, 0.5f), new Vector2(0f, -320f), new Vector2(520f, 92f), font,
                 new Color(0.85f, 0.55f, 0.10f), () => StartFromMenu());
+
+            // one fixed readout for every choice, instead of a label per row that moved around and landed
+            // on the buttons
+            _menuSummary = MakeText(panelGo.transform, "MenuNow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -390f), new Vector2(1500f, 36f), 26, TextAnchor.MiddleCenter, font, "");
+            _menuSummary.color = new Color(0.80f, 0.88f, 0.98f);
+            RefreshMenuSummary();
 
             // the two help lines sit under the button, never on it
             MakeText(panelGo.transform, "HowTo", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
@@ -471,32 +475,43 @@ namespace Handball.Unity
                 "keyboard: WASD move, E pass, Space shoot, Q tackle, C camera, Tab control mode");
         }
 
+        /// <summary>The single line that reports every menu choice, in one fixed place.</summary>
+        private void RefreshMenuSummary()
+        {
+            if (_menuSummary == null) return;
+            string diff = _selected == Difficulty.Easy ? "EASY" : _selected == Difficulty.Hard ? "HARD" : "NORMAL";
+            string ctrl = _selectedControl == ControlMode.Player ? "ONE PLAYER"
+                : _selectedControl == ControlMode.Goalkeeper ? "GOALKEEPER" : "WHOLE TEAM";
+            string def = _selectedDefence == DefenceSystem.SixZero ? "6-0"
+                : _selectedDefence == DefenceSystem.FiveOne ? "5-1" : "3-2-1";
+            string att = _selectedAttack == AttackSystem.ThreeThree ? "3-3" : "2-4";
+            string cam = _selectedCamera == 1 ? "SIDE" : _selectedCamera == 2 ? "GOAL"
+                : _selectedCamera == 3 ? "SKY" : _selectedCamera == 4 ? "PLAYER" : "TV";
+            _menuSummary.text = diff + "  ·  " + ctrl + "  ·  defence " + def + "  ·  attack " + att + "  ·  camera " + cam;
+        }
+
         private void SelectDefence(DefenceSystem d)
         {
             _selectedDefence = d;
-            if (_defenceNow != null)
-                _defenceNow.text = d == DefenceSystem.SixZero ? "6-0" : d == DefenceSystem.FiveOne ? "5-1" : "3-2-1";
+            RefreshMenuSummary();
         }
 
         private void SelectAttack(AttackSystem a)
         {
             _selectedAttack = a;
-            if (_attackNow != null) _attackNow.text = a == AttackSystem.ThreeThree ? "3-3" : "2-4";
+            RefreshMenuSummary();
         }
 
         private void SelectCamera(int index)
         {
             _selectedCamera = index;
-            if (_cameraNow != null)
-                _cameraNow.text = index == 0 ? "TV" : index == 1 ? "SIDE" : index == 2 ? "GOAL" : index == 3 ? "SKY" : "PLAYER";
+            RefreshMenuSummary();
         }
 
         private void SelectControl(ControlMode mode)
         {
             _selectedControl = mode;
-            if (_controlLabel != null)
-                _controlLabel.text = "you control: " +
-                    (mode == ControlMode.Team ? "whole team" : mode == ControlMode.Player ? "one player" : "goalkeeper");
+            RefreshMenuSummary();
         }
 
         private void SelectDifficulty(Difficulty d)
@@ -504,6 +519,7 @@ namespace Handball.Unity
             _selected = d;
             PlayerPrefs.SetInt(PrefDifficulty, (int)d);
             PlayerPrefs.Save();
+            RefreshMenuSummary();
         }
 
         private void StartFromMenu()

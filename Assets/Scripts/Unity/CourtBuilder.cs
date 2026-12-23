@@ -236,11 +236,13 @@ namespace Handball.Unity
             }
 
             // roof and light panels
-            Box(root, new Vector3(0f, 12.5f, 0f), new Vector3(halfL * 2f + 26f, 0.5f, halfW * 2f + 26f), roofMat);
+            // the roof sits high enough to stay out of the player camera's frame; at 12.5 m it filled the top
+            // half of the screen with a black slab
+            Box(root, new Vector3(0f, 16.5f, 0f), new Vector3(halfL * 2f + 26f, 0.5f, halfW * 2f + 26f), roofMat);
             Material lightMat = Mat(new Color(1f, 0.98f, 0.9f));
             for (int i = -1; i <= 1; i += 2)
             {
-                Box(root, new Vector3(0f, 12.1f, i * 6f), new Vector3(halfL * 1.4f, 0.15f, 0.8f), lightMat);
+                Box(root, new Vector3(0f, 16.1f, i * 6f), new Vector3(halfL * 1.4f, 0.15f, 0.8f), lightMat);
                 Box(root, new Vector3(i * halfL * 0.55f, 12.1f, 0f), new Vector3(0.8f, 0.15f, halfW * 1.4f), lightMat);
             }
         }
@@ -262,7 +264,7 @@ namespace Handball.Unity
             Material metal = Mat(new Color(0.42f, 0.44f, 0.47f));
             Material duct = Mat(new Color(0.55f, 0.56f, 0.58f));
             Material grille = Mat(new Color(0.30f, 0.31f, 0.33f));
-            Material lamp = Mat(new Color(1f, 0.99f, 0.93f));
+            Material lamp = Mat(new Color(0.98f, 0.88f, 0.62f));
             Material housing = Mat(new Color(0.08f, 0.09f, 0.10f));
             Material clockBody = Mat(new Color(0.06f, 0.06f, 0.07f));
             Material clockFace = Mat(new Color(0.90f, 0.25f, 0.10f));
@@ -287,14 +289,19 @@ namespace Handball.Unity
             for (int i = -1; i <= 1; i += 2)
             {
                 float z = i * 5.5f;
-                Box(root, new Vector3(0f, 11.9f, z), new Vector3(halfL * 2f + 6f, 0.18f, 0.18f), metal);
+                Box(root, new Vector3(0f, 15.9f, z), new Vector3(halfL * 2f + 6f, 0.18f, 0.18f), metal);
                 for (int k = -3; k <= 3; k++)
-                    Box(root, new Vector3(k * 6.5f, 11.75f, z), new Vector3(1.6f, 0.22f, 0.55f), lamp);
+                {
+                    // a dark housing with a warm face inside it: a bare white slab at this height read as a
+                    // floating white box with no material
+                    Box(root, new Vector3(k * 6.5f, 15.80f, z), new Vector3(1.7f, 0.30f, 0.62f), metal);
+                    Box(root, new Vector3(k * 6.5f, 15.64f, z), new Vector3(1.45f, 0.10f, 0.44f), lamp);
+                }
             }
             for (int i = -1; i <= 1; i += 2)
             {
                 float x = i * (halfL - 2f);
-                Box(root, new Vector3(x, 11.9f, 0f), new Vector3(0.18f, 0.18f, halfW * 2f + 4f), metal);
+                Box(root, new Vector3(x, 15.9f, 0f), new Vector3(0.18f, 0.18f, halfW * 2f + 4f), metal);
             }
 
             // ---- shot clocks on a post behind each goal, facing the court
@@ -401,7 +408,7 @@ namespace Handball.Unity
             }
 
             // ball kids at the four corners, standing by the barrier
-            Material kidKit = Mat(new Color(0.85f, 0.85f, 0.88f));
+            Material kidKit = Mat(new Color(0.93f, 0.72f, 0.12f));
             for (int sx = -1; sx <= 1; sx += 2)
             {
                 for (int sz = -1; sz <= 1; sz += 2)

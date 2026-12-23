@@ -1,0 +1,5 @@
+<linker>
+  <!-- The game builds every collider at runtime, so nothing in the scenes references the physics module
+       by type at build time. Keep it, and keep the physics module's own types, through managed stripping. -->
+  <assembly fullname="UnityEngine.PhysicsModule" preserve="all" />
+</linker>
