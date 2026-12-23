@@ -23,6 +23,13 @@ namespace Handball.Unity
         private float _armSwing;
         private float _kneeLift;
 
+        // body animation state that has to survive between frames
+        private float _yaw;
+        private bool _yawStarted;
+        private bool _wasAirborne;
+        private float _landTimer;
+        private float _lateralRoll;
+
         public static PlayerView Create(Player model, Transform parent, Color shirt, Color shorts)
         {
             var go = new GameObject("Player " + model.Number + " " + model.Role);
@@ -199,13 +206,39 @@ namespace Handball.Unity
         {
             if (Model == null) return;
             transform.position = new Vector3(Model.Position.X, 0f, Model.Position.Z);
-            transform.rotation = Quaternion.Euler(0f, -Model.Facing * Mathf.Rad2Deg + 90f, 0f);
+
+            // a body turns, it does not snap: ease the yaw towards the facing the simulation gives us
+            float targetYaw = -Model.Facing * Mathf.Rad2Deg + 90f;
+            if (!_yawStarted) { _yaw = targetYaw; _yawStarted = true; }
+            _yaw = Mathf.LerpAngle(_yaw, targetYaw, 1f - Mathf.Exp(-11f * dt));
+            transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
 
             float speed = Model.Velocity.LengthXZ;
             bool moving = speed > 0.35f;
-            _phase += dt * (3.2f + speed * 1.9f);
+            // a tired player takes shorter, slower strides
+            float tired = 1f - Mathf.Clamp01(Model.Stamina);
+            _phase += dt * (3.2f + speed * 1.9f) * (1f - 0.14f * tired);
 
             float stride = moving ? Mathf.Clamp(speed / 8f, 0.15f, 1f) : 0f;
+            stride *= 1f - 0.12f * tired;
+
+            // landing: a jump shot or a dive ends in a crouch that absorbs the impact
+            if (Model.State == PlayerState.Airborne)
+            {
+                _wasAirborne = true;
+            }
+            else if (_wasAirborne)
+            {
+                _wasAirborne = false;
+                _landTimer = 0.22f;
+            }
+            if (_landTimer > 0f) _landTimer = Mathf.Max(0f, _landTimer - dt);
+            float crouch = Mathf.Sin(Mathf.Clamp01(_landTimer / 0.22f) * Mathf.PI) * 0.16f;
+
+            // lean into a change of direction: roll the body away from the turn
+            Vector3 localVel = transform.InverseTransformDirection(new Vector3(Model.Velocity.X, 0f, Model.Velocity.Z));
+            float rollTarget = Mathf.Clamp(-localVel.x * 2.0f, -13f, 13f) * stride;
+            _lateralRoll = Mathf.Lerp(_lateralRoll, rollTarget, 1f - Mathf.Exp(-7f * dt));
             float swing = Mathf.Sin(_phase) * 42f * stride;
             float knee = Mathf.Max(0f, Mathf.Sin(_phase + 0.6f)) * 55f * stride;
 
@@ -264,16 +297,19 @@ namespace Handball.Unity
             }
             else if (_thighL != null)
             {
-                _thighL.localRotation = Quaternion.Euler(swing, 0f, 0f);
-                _thighR.localRotation = Quaternion.Euler(-swing, 0f, 0f);
-                _shinL.localRotation = Quaternion.Euler(knee, 0f, 0f);
-                _shinR.localRotation = Quaternion.Euler(Mathf.Max(0f, Mathf.Sin(_phase + 3.7f)) * 55f * stride, 0f, 0f);
-                _footL.localRotation = Quaternion.Euler(-knee * 0.35f, 0f, 0f);
-                _footR.localRotation = Quaternion.Euler(0f, 0f, 0f);
+                // the crouch bends both knees and drops the hips, the way a landing is absorbed
+                float crouchBend = crouch * 220f;
+                _thighL.localRotation = Quaternion.Euler(swing - crouchBend * 0.45f, 0f, 0f);
+                _thighR.localRotation = Quaternion.Euler(-swing - crouchBend * 0.45f, 0f, 0f);
+                _shinL.localRotation = Quaternion.Euler(knee + crouchBend, 0f, 0f);
+                _shinR.localRotation = Quaternion.Euler(Mathf.Max(0f, Mathf.Sin(_phase + 3.7f)) * 55f * stride + crouchBend, 0f, 0f);
+                _footL.localRotation = Quaternion.Euler(-knee * 0.35f - crouchBend * 0.5f, 0f, 0f);
+                _footR.localRotation = Quaternion.Euler(-crouchBend * 0.5f, 0f, 0f);
             }
 
             if (_shoulderL != null)
             {
+                armRaise -= 14f * tired;                     // hands drop as the legs go
                 _shoulderL.localRotation = Quaternion.Euler(_armSwing, 0f, armRaise);
                 _shoulderR.localRotation = Quaternion.Euler(-_armSwing * 0.9f, 0f, -armRaise);
                 _forearmL.localRotation = Quaternion.Euler(Mathf.Abs(_armSwing) * 0.25f + 12f, 0f, 0f);
@@ -296,14 +332,15 @@ namespace Handball.Unity
             {
                 // lean into the run, twist the shoulders against the legs, and keep the head level
                 float lean = moving ? Mathf.Clamp(speed * 1.7f, 0f, 16f) : 0f;
+                lean += 9f * tired + crouch * 90f;          // tired players hunch, landings fold forward
                 float twist = Mathf.Sin(_phase) * 6f * stride;
-                _spine.localRotation = Quaternion.Euler(lean, twist, 0f);
+                _spine.localRotation = Quaternion.Euler(lean, twist, _lateralRoll);
                 _chest.localRotation = Quaternion.Euler(-lean * 0.45f, -twist * 0.6f, 0f);
                 _neck.localRotation = Quaternion.Euler(-lean * 0.55f, -twist * 0.4f, 0f);
 
                 // a real stride drops the hips at mid-stance and lifts them at push-off
                 float bob = -Mathf.Abs(Mathf.Cos(_phase)) * 0.045f * stride;
-                _hips.localPosition = new Vector3(0f, 0.98f + bob, 0f);
+                _hips.localPosition = new Vector3(0f, 0.98f + bob - crouch, 0f);
             }
 
             // a goalkeeper in his stance rocks gently side to side, weight on the balls of his feet

@@ -35,6 +35,10 @@ namespace Handball.Unity
         private Difficulty _selected = Difficulty.Normal;
         private ControlMode _selectedControl = ControlMode.Team;
         private Text _controlLabel;
+        private Text _defenceNow, _attackNow, _cameraNow;
+        private DefenceSystem _selectedDefence = DefenceSystem.SixZero;
+        private AttackSystem _selectedAttack = AttackSystem.ThreeThree;
+        private int _selectedCamera;
 
         private const string PrefDifficulty = "handball.difficulty";
         private const string PrefCamera = "handball.camera";
@@ -331,6 +335,7 @@ namespace Handball.Unity
         {
             // the last chosen difficulty comes back next launch
             _selected = (Difficulty)PlayerPrefs.GetInt(PrefDifficulty, (int)Difficulty.Normal);
+            _selectedCamera = PlayerPrefs.GetInt("handball.camera", 0);
             var panelGo = new GameObject("Menu");
             panelGo.transform.SetParent(parent, false);
             var rt = panelGo.AddComponent<RectTransform>();
@@ -400,7 +405,45 @@ namespace Handball.Unity
                 new Vector2(0f, -180f), new Vector2(900f, 40f), 24, TextAnchor.MiddleCenter, font, "you control: whole team");
             _controlLabel.color = new Color(0.72f, 0.82f, 0.94f);
 
-            MakeButton(panelGo.transform, "START MATCH", new Vector2(0.5f, 0.5f), new Vector2(0f, -280f), new Vector2(520f, 110f), font,
+            MakeText(panelGo.transform, "DefLabel", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -238f), new Vector2(900f, 40f), 26, TextAnchor.MiddleCenter, font, "DEFENCE");
+            MakeButton(panelGo.transform, "6-0", new Vector2(0.5f, 0.5f), new Vector2(-330f, -292f), new Vector2(280f, 62f), font,
+                new Color(0.20f, 0.40f, 0.62f), () => SelectDefence(DefenceSystem.SixZero));
+            MakeButton(panelGo.transform, "5-1", new Vector2(0.5f, 0.5f), new Vector2(0f, -292f), new Vector2(280f, 62f), font,
+                new Color(0.24f, 0.46f, 0.50f), () => SelectDefence(DefenceSystem.FiveOne));
+            MakeButton(panelGo.transform, "3-2-1", new Vector2(0.5f, 0.5f), new Vector2(330f, -292f), new Vector2(280f, 62f), font,
+                new Color(0.30f, 0.40f, 0.58f), () => SelectDefence(DefenceSystem.ThreeTwoOne));
+            _defenceNow = MakeText(panelGo.transform, "DefNow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(560f, -238f), new Vector2(220f, 40f), 26, TextAnchor.MiddleCenter, font, "6-0");
+            _defenceNow.color = new Color(0.82f, 0.92f, 1f);
+
+            MakeText(panelGo.transform, "AttLabel", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(-380f, -350f), new Vector2(300f, 40f), 26, TextAnchor.MiddleCenter, font, "ATTACK");
+            MakeButton(panelGo.transform, "3-3", new Vector2(0.5f, 0.5f), new Vector2(-120f, -350f), new Vector2(200f, 62f), font,
+                new Color(0.26f, 0.42f, 0.34f), () => SelectAttack(AttackSystem.ThreeThree));
+            MakeButton(panelGo.transform, "2-4", new Vector2(0.5f, 0.5f), new Vector2(100f, -350f), new Vector2(200f, 62f), font,
+                new Color(0.34f, 0.42f, 0.30f), () => SelectAttack(AttackSystem.TwoFour));
+            _attackNow = MakeText(panelGo.transform, "AttNow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(330f, -350f), new Vector2(200f, 40f), 26, TextAnchor.MiddleCenter, font, "3-3");
+            _attackNow.color = new Color(0.86f, 1f, 0.90f);
+
+            MakeText(panelGo.transform, "CamLabel", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(-520f, -410f), new Vector2(240f, 40f), 26, TextAnchor.MiddleCenter, font, "CAMERA");
+            MakeButton(panelGo.transform, "TV", new Vector2(0.5f, 0.5f), new Vector2(-300f, -410f), new Vector2(170f, 62f), font,
+                new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(0));
+            MakeButton(panelGo.transform, "SIDE", new Vector2(0.5f, 0.5f), new Vector2(-120f, -410f), new Vector2(170f, 62f), font,
+                new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(1));
+            MakeButton(panelGo.transform, "GOAL", new Vector2(0.5f, 0.5f), new Vector2(60f, -410f), new Vector2(170f, 62f), font,
+                new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(2));
+            MakeButton(panelGo.transform, "SKY", new Vector2(0.5f, 0.5f), new Vector2(240f, -410f), new Vector2(170f, 62f), font,
+                new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(3));
+            MakeButton(panelGo.transform, "PLAYER", new Vector2(0.5f, 0.5f), new Vector2(420f, -410f), new Vector2(170f, 62f), font,
+                new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(4));
+            _cameraNow = MakeText(panelGo.transform, "CamNow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(600f, -410f), new Vector2(200f, 40f), 26, TextAnchor.MiddleCenter, font, "TV");
+            _cameraNow.color = new Color(0.86f, 0.90f, 1f);
+
+            MakeButton(panelGo.transform, "START MATCH", new Vector2(0.5f, 0.5f), new Vector2(0f, -490f), new Vector2(520f, 96f), font,
                 new Color(0.85f, 0.55f, 0.10f), () => StartFromMenu());
 
             MakeText(panelGo.transform, "HowTo", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
@@ -409,6 +452,26 @@ namespace Handball.Unity
             MakeText(panelGo.transform, "HowTo2", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 110f), new Vector2(1500f, 40f), 22, TextAnchor.MiddleCenter, font,
                 "keyboard: WASD move, E pass, Space shoot, Q tackle, C camera, Tab control mode");
+        }
+
+        private void SelectDefence(DefenceSystem d)
+        {
+            _selectedDefence = d;
+            if (_defenceNow != null)
+                _defenceNow.text = d == DefenceSystem.SixZero ? "6-0" : d == DefenceSystem.FiveOne ? "5-1" : "3-2-1";
+        }
+
+        private void SelectAttack(AttackSystem a)
+        {
+            _selectedAttack = a;
+            if (_attackNow != null) _attackNow.text = a == AttackSystem.ThreeThree ? "3-3" : "2-4";
+        }
+
+        private void SelectCamera(int index)
+        {
+            _selectedCamera = index;
+            if (_cameraNow != null)
+                _cameraNow.text = index == 0 ? "TV" : index == 1 ? "SIDE" : index == 2 ? "GOAL" : index == 3 ? "SKY" : "PLAYER";
         }
 
         private void SelectControl(ControlMode mode)
@@ -432,6 +495,7 @@ namespace Handball.Unity
             PlayerPrefs.SetInt(PrefDifficulty, (int)_selected);
             PlayerPrefs.Save();
             _game.StartGame(_selected, _selectedControl);
+            _game.ApplyPreMatch(_selectedDefence, _selectedAttack, _selectedCamera);
             if (_menuRoot != null) _menuRoot.SetActive(false);
         }
 

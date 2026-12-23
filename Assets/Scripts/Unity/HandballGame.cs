@@ -193,6 +193,20 @@ namespace Handball.Unity
             Started = true;
         }
 
+        /// <summary>Applies the choices made on the menu: the human side's defensive system, attacking shape and camera.</summary>
+        public void ApplyPreMatch(DefenceSystem defence, AttackSystem attack, int camera)
+        {
+            if (Engine != null)
+            {
+                var team = Engine.HumanTeam ?? Engine.Home;
+                team.Defence = defence;
+                team.Attack = attack;
+            }
+            CameraMode = camera;
+            PlayerPrefs.SetInt("handball.camera", camera);
+            PlayerPrefs.Save();
+        }
+
         public void RestartMatch()
         {
             foreach (var kv in _views) Destroy(kv.Value.gameObject);

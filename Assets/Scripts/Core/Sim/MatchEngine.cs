@@ -414,7 +414,7 @@ namespace Handball.Core
                         float speed = Ball.Velocity.Length;
                         // per-tick chance: the ball is only near a player for a few frames, so the
                         // exposure has to be scaled by dt or every pass gets intercepted
-                        float perSecond = PlayerMotor.Clamp01(1.25f - speed / 26f) * (0.65f + 0.35f * p.ReactionAttr) * 5f;
+                        float perSecond = PlayerMotor.Clamp01(1.25f - speed / 26f) * (0.65f + 0.35f * p.ReactionAttr) * 3.3f;
                         float catchChance = 1f - (float)Math.Exp(-perSecond * dt);
                         if (Rng.Chance(catchChance))
                         {
@@ -674,7 +674,7 @@ namespace Handball.Core
             float angleQ = PlayerMotor.Clamp01(1.20f - zAbs / 8.5f);
             float pressureQ = PlayerMotor.Clamp(0.45f + 0.16f * nearest, 0.45f, 1f);
             float skillQ = 0.75f + 0.25f * p.Accuracy;
-            float typeQ = type == ShotType.Pivot ? 1.15f
+            float typeQ = type == ShotType.Pivot ? 1.45f
                         : type == ShotType.SevenMetre ? 1.30f
                         : type == ShotType.FastBreak ? 1.10f
                         : type == ShotType.Wing ? 0.95f
@@ -684,8 +684,11 @@ namespace Handball.Core
             float pBlock = blockerCandidate != null
                 ? PlayerMotor.Clamp(0.06f + 0.85f * bestBlockQ, 0f, 0.52f)
                 : 0f;
-            float pMiss = 0.10f;
-            float pGoal = PlayerMotor.Clamp(0.10f + 0.66f * quality, 0.05f, 0.82f);
+            // a pivot shoots from the line with the defender on his back: the body is between the ball and
+            // the block, so a defender in the lane stops far less of it than he would a back-court shot
+            if (type == ShotType.Pivot) pBlock *= 0.4f;
+            float pMiss = 0.04f;
+            float pGoal = PlayerMotor.Clamp(0.10f + 0.78f * quality, 0.05f, 0.88f);
             float pSave = Math.Max(0.16f, 1f - pGoal - pBlock - pMiss);
 
             // the goalkeeper: ability, plus the angle he takes away by standing off his line on a close shot
@@ -875,7 +878,7 @@ namespace Handball.Core
             if (defender == null || carrier == null || Ball.Holder != carrier) return;
             if (!defender.IsActive) return;
 
-            float skill = 0.74f + 0.08f * defender.TackleAttr - 0.12f * carrier.DecisionAttr;
+            float skill = 0.45f + 0.10f * defender.TackleAttr - 0.14f * carrier.DecisionAttr;
             bool clean = Rng.Chance(PlayerMotor.Clamp01(skill));
 
             if (clean)
@@ -906,7 +909,7 @@ namespace Handball.Core
             float depth = CourtGeometry.DistanceToGoalLine(carrier.Position, dir);
             // a clear chance is not "anywhere inside 9.5 m": it is a carrier with a real path to goal,
             // no other defender between him and the keeper (rule 8:10 d)
-            bool clearChance = depth < 8.0f && Ball.Holder == carrier;
+            bool clearChance = depth < 5.8f && Ball.Holder == carrier;
             if (clearChance)
             {
                 foreach (var other in TeamOf(defender.Side).OnCourtPlayers())

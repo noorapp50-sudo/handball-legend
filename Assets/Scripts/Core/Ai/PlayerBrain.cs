@@ -105,7 +105,7 @@ namespace Handball.Core
             Team team = _m.TeamOf(_p.Side);
             bool passivePressure = team.PassiveWarningActive && team.PassesSinceWarning >= 3;
 
-            float gate = team.PatientPossession ? 38f : 14f;
+            float gate = team.PatientPossession ? 30f : 12f;
             bool builtUp = team.PossessionTime > gate || _m.IsFastBreak(_p.Side);
             // Judge the situation, not the shooter: dividing by his own skill keeps a better player from
             // crossing an absolute bar earlier and shooting from worse positions (that inversion showed up
@@ -114,7 +114,7 @@ namespace Handball.Core
             float shotDecision = shotValue / skillFactor;
 
             if (_m.ShotAllowed(_p.Side) && builtUp
-                && (shotDecision > 0.55f || (passivePressure && shotDecision > 0.32f)))
+                && (shotDecision > 0.53f || (passivePressure && shotDecision > 0.31f)))
             {
                 _m.Shoot(_p, shotType, bestAimZ, bestAimY);
                 return;
