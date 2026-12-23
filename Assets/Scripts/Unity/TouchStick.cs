@@ -24,12 +24,43 @@ namespace Handball.Unity
             rt.anchoredPosition = offset;
             rt.sizeDelta = new Vector2(size, size);
 
-            var bg = go.AddComponent<Image>();
-            bg.color = new Color(1f, 1f, 1f, 0.14f);
+            // a real thumb stick: a soft ring, a recessed well, and a knob with a shadow under it. The old
+            // version was two plain white squares, which read as a placeholder.
+            Sprite circle = CircleSprite();
+            var ring = go.AddComponent<Image>();
+            ring.sprite = circle;
+            ring.type = Image.Type.Simple;
+            ring.color = new Color(0.80f, 0.88f, 1f, 0.42f);
+
+            var wellGo = new GameObject("Well");
+            wellGo.transform.SetParent(go.transform, false);
+            var wrt = wellGo.AddComponent<RectTransform>();
+            wrt.anchorMin = new Vector2(0.5f, 0.5f);
+            wrt.anchorMax = new Vector2(0.5f, 0.5f);
+            wrt.pivot = new Vector2(0.5f, 0.5f);
+            wrt.anchoredPosition = Vector2.zero;
+            wrt.sizeDelta = new Vector2(size * 0.88f, size * 0.88f);
+            var well = wellGo.AddComponent<Image>();
+            well.sprite = circle;
+            well.type = Image.Type.Simple;
+            well.color = new Color(0.06f, 0.10f, 0.18f, 0.42f);
 
             var stick = go.AddComponent<TouchStick>();
             stick._area = rt;
             stick._radius = size * 0.4f;
+
+            var shadowGo = new GameObject("KnobShadow");
+            shadowGo.transform.SetParent(go.transform, false);
+            var srt = shadowGo.AddComponent<RectTransform>();
+            srt.anchorMin = new Vector2(0.5f, 0.5f);
+            srt.anchorMax = new Vector2(0.5f, 0.5f);
+            srt.pivot = new Vector2(0.5f, 0.5f);
+            srt.anchoredPosition = new Vector2(0f, -7f);
+            srt.sizeDelta = new Vector2(size * 0.44f, size * 0.44f);
+            var shadow = shadowGo.AddComponent<Image>();
+            shadow.sprite = circle;
+            shadow.type = Image.Type.Simple;
+            shadow.color = new Color(0f, 0f, 0f, 0.30f);
 
             var knobGo = new GameObject("Knob");
             knobGo.transform.SetParent(go.transform, false);
@@ -40,10 +71,35 @@ namespace Handball.Unity
             krt.anchoredPosition = Vector2.zero;
             krt.sizeDelta = new Vector2(size * 0.42f, size * 0.42f);
             var knob = knobGo.AddComponent<Image>();
-            knob.color = new Color(1f, 1f, 1f, 0.55f);
+            knob.sprite = circle;
+            knob.type = Image.Type.Simple;
+            knob.color = new Color(0.92f, 0.96f, 1f, 0.88f);
             stick._knob = krt;
 
             return stick;
+        }
+
+        /// <summary>A soft-edged circle, generated once, so the stick needs no imported art.</summary>
+        private static Sprite _circle;
+        private static Sprite CircleSprite()
+        {
+            if (_circle != null) return _circle;
+            const int n = 96;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            float c = (n - 1) * 0.5f;
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c)) / c;
+                    float a = Mathf.Clamp01((1f - d) * n * 0.5f);   // one pixel of antialiasing
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            _circle = Sprite.Create(tex, new Rect(0f, 0f, n, n), new Vector2(0.5f, 0.5f));
+            return _circle;
         }
 
         public void OnPointerDown(PointerEventData eventData) { UpdateValue(eventData); }

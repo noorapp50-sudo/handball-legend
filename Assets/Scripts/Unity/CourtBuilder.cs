@@ -164,9 +164,11 @@ namespace Handball.Unity
             Box(root, new Vector3(x, HandballSpec.GoalHeight, 0f), new Vector3(post, post, HandballSpec.GoalWidth + post), GoalMat);
 
             // net: back plane and two side planes, semi-transparent
-            Box(root, new Vector3(x + side * depth, HandballSpec.GoalHeight * 0.5f, 0f), new Vector3(0.02f, HandballSpec.GoalHeight, HandballSpec.GoalWidth), NetMat);
-            Box(root, new Vector3(x + side * depth * 0.5f, HandballSpec.GoalHeight * 0.5f, -goalHalf), new Vector3(depth, HandballSpec.GoalHeight, 0.02f), NetMat);
-            Box(root, new Vector3(x + side * depth * 0.5f, HandballSpec.GoalHeight * 0.5f, goalHalf), new Vector3(depth, HandballSpec.GoalHeight, 0.02f), NetMat);
+            // the net is a lattice, not three solid white panels: at 0.02 m thick with a lit shader the old
+            // panels read as big white boxes standing in the goal
+            NetPanel(root, new Vector3(x + side * depth, HandballSpec.GoalHeight * 0.5f, 0f), HandballSpec.GoalWidth, HandballSpec.GoalHeight, true);
+            NetPanel(root, new Vector3(x + side * depth * 0.5f, HandballSpec.GoalHeight * 0.5f, -goalHalf), depth, HandballSpec.GoalHeight, false);
+            NetPanel(root, new Vector3(x + side * depth * 0.5f, HandballSpec.GoalHeight * 0.5f, goalHalf), depth, HandballSpec.GoalHeight, false);
             Box(root, new Vector3(x + side * depth * 0.5f, HandballSpec.GoalHeight, 0f), new Vector3(depth, 0.02f, HandballSpec.GoalWidth), NetMat);
         }
 
@@ -202,18 +204,18 @@ namespace Handball.Unity
 
                     // long side stand
                     Box(root, new Vector3(0f, y, side * (halfW + offset)),
-                        new Vector3(halfL * 2f + width, 0.35f, tierDepth), tier % 2 == 0 ? seatDark : seatLight);
+                        new Vector3(halfL * 2f + width, 0.35f, tierDepth), tier % 2 == 0 ? seatDark : seatLight, true);
                     // behind the goals
                     Box(root, new Vector3(side * (halfL + offset), y, 0f),
-                        new Vector3(tierDepth, 0.35f, halfW * 2f + width), tier % 2 == 0 ? seatDark : seatLight);
+                        new Vector3(tierDepth, 0.35f, halfW * 2f + width), tier % 2 == 0 ? seatDark : seatLight, true);
                 }
             }
 
             // barrier walls between the court and the first row
             for (int side = -1; side <= 1; side += 2)
             {
-                Box(root, new Vector3(0f, 0.5f, side * (halfW + 3.1f)), new Vector3(halfL * 2f + 8f, 1f, 0.3f), concrete);
-                Box(root, new Vector3(side * (halfL + 3.1f), 0.5f, 0f), new Vector3(0.3f, 1f, halfW * 2f + 8f), concrete);
+                Box(root, new Vector3(0f, 0.5f, side * (halfW + 3.1f)), new Vector3(halfL * 2f + 8f, 1f, 0.3f), concrete, true);
+                Box(root, new Vector3(side * (halfL + 3.1f), 0.5f, 0f), new Vector3(0.3f, 1f, halfW * 2f + 8f), concrete, true);
             }
 
             // advertising boards, alternating colours, just outside the safety zone
@@ -238,7 +240,7 @@ namespace Handball.Unity
             // roof and light panels
             // the roof sits high enough to stay out of the player camera's frame; at 12.5 m it filled the top
             // half of the screen with a black slab
-            Box(root, new Vector3(0f, 16.5f, 0f), new Vector3(halfL * 2f + 26f, 0.5f, halfW * 2f + 26f), roofMat);
+            Box(root, new Vector3(0f, 16.5f, 0f), new Vector3(halfL * 2f + 26f, 0.5f, halfW * 2f + 26f), roofMat, true);
             Material lightMat = Mat(new Color(1f, 0.98f, 0.9f));
             for (int i = -1; i <= 1; i += 2)
             {
@@ -483,20 +485,44 @@ namespace Handball.Unity
             }
 
             // the scoreboard: a dark panel with the two team colours, high above the centre line
-            Material panel = Mat(new Color(0.05f, 0.05f, 0.06f));
+            Material panel = Mat(new Color(0.09f, 0.10f, 0.12f));
+            Material bezel = Mat(new Color(0.42f, 0.44f, 0.48f));
+            Box(root, new Vector3(0f, 7.2f, -(halfW + 12.1f)), new Vector3(9.6f, 3.7f, 0.18f), bezel);
             Box(root, new Vector3(0f, 7.2f, -(halfW + 12f)), new Vector3(9f, 3.2f, 0.25f), panel);
             Box(root, new Vector3(-2.4f, 7.2f, -(halfW + 11.85f)), new Vector3(3.6f, 2.6f, 0.06f), kitA);
             Box(root, new Vector3(2.4f, 7.2f, -(halfW + 11.85f)), new Vector3(3.6f, 2.6f, 0.06f), kitB);
         }
 
-        private static Transform Box(Transform parent, Vector3 pos, Vector3 size, Material mat)
+        /// <summary>A goal net: a grid of thin bars instead of a solid panel.</summary>
+        private static void NetPanel(Transform parent, Vector3 centre, float width, float height, bool facingX)
+        {
+            Material cord = Mat(new Color(0.55f, 0.57f, 0.60f));
+            const int cols = 9, rows = 7;
+            for (int i = 0; i <= cols; i++)
+            {
+                float t = (float)i / cols - 0.5f;
+                Vector3 p = facingX ? centre + new Vector3(0f, 0f, t * width) : centre + new Vector3(t * width, 0f, 0f);
+                Box(parent, p, new Vector3(0.03f, height, 0.03f), cord);
+            }
+            for (int j = 0; j <= rows; j++)
+            {
+                float t = (float)j / rows - 0.5f;
+                Vector3 p = centre + new Vector3(0f, t * height, 0f);
+                Vector3 size = facingX ? new Vector3(0.03f, 0.03f, width) : new Vector3(width, 0.03f, 0.03f);
+                Box(parent, p, size, cord);
+            }
+        }
+
+        private static Transform Box(Transform parent, Vector3 pos, Vector3 size, Material mat, bool solid = false)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.transform.SetParent(parent, false);
             go.transform.position = pos;
             go.transform.localScale = size;
             go.GetComponent<Renderer>().sharedMaterial = mat;
-            Object.Destroy(go.GetComponent<Collider>());
+            // only the big surfaces keep a collider: the camera casts against them to pull itself out of the
+            // stands and the roof. A collider on every seat would be thousands of them for no gain.
+            if (!solid) Object.Destroy(go.GetComponent<Collider>());
             return go.transform;
         }
 

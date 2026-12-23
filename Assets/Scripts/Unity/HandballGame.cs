@@ -490,9 +490,11 @@ namespace Handball.Unity
                     wanted = new Vector3(-(halfL + 6f), 11f, ball.z * 0.2f - 2f);
                     break;
 
-                case 4:   // steadicam following the ball
-                    target = ball;
-                    wanted = ball + new Vector3(-6.5f, 5.2f, -7.5f);
+                case 4:   // steadicam following the ball, low and close
+                    // waist height with a slight downward tilt: lifting it to 5 m put the roof and the top of
+                    // the stands in frame
+                    target = ball + new Vector3(0f, 0.4f, 0f);
+                    wanted = ball + new Vector3(-7.5f, 3.2f, -8.5f);
                     break;
 
                 default:  // corner camera
@@ -505,7 +507,22 @@ namespace Handball.Unity
             // boards and end up in the crowd, half the frame filled with seats
             wanted.x = Mathf.Clamp(wanted.x, -(halfL + 9.5f), halfL + 9.5f);
             wanted.z = Mathf.Clamp(wanted.z, -(halfW + 10.5f), halfW + 10.5f);
-            wanted.y = Mathf.Clamp(wanted.y, 4.5f, 9.5f);   // well under the roof, which otherwise fills the frame
+            wanted.y = Mathf.Clamp(wanted.y, 2.4f, 9.5f);   // well under the roof, which otherwise fills the frame
+
+            // the camera must not end up inside the stands, a wall or the roof: cast from the point it is
+            // looking at towards where it wants to be, and pull it in front of whatever it hits
+            Vector3 pivot = target + new Vector3(0f, 0.6f, 0f);
+            Vector3 dir = wanted - pivot;
+            float dist = dir.magnitude;
+            if (dist > 1.2f)
+            {
+                RaycastHit hit;
+                if (Physics.Raycast(pivot, dir / dist, out hit, dist + 0.5f))
+                {
+                    float keep = Mathf.Max(2.2f, hit.distance - 0.7f);
+                    wanted = pivot + (dir / dist) * keep;
+                }
+            }
 
             if (cut)
             {

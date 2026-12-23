@@ -118,9 +118,9 @@ namespace Handball.Unity
                 new Color(0.15f, 0.45f, 0.85f), () => PressPass());
             MakeButton(hudRt.transform, "Shoot", new Vector2(1f, 0f), new Vector2(-160f, 370f), new Vector2(220f, 150f), font,
                 new Color(0.85f, 0.35f, 0.15f), () => BeginShoot());
-            // clear of the movement stick: it is a 300 px circle centred at 210,210, so the button used to sit
-            // inside it and read as a faded panel behind the stick
-            MakeButton(hudRt.transform, "Tackle", new Vector2(0f, 0f), new Vector2(640f, 240f), new Vector2(220f, 120f), font,
+            // in the same column as Pass and Shoot, under them: a brown panel floating over the middle of the
+            // court was neither a button nor in a place a thumb can reach
+            MakeButton(hudRt.transform, "Tackle", new Vector2(1f, 0f), new Vector2(-160f, 80f), new Vector2(220f, 120f), font,
                 new Color(0.55f, 0.34f, 0.18f), () => PressTackle());
             _stick = TouchStick.Create(hudRt.transform, new Vector2(0f, 0f), new Vector2(210f, 210f), 300f, font);
             MakeButton(hudRt.transform, "CAM", new Vector2(0f, 1f), new Vector2(160f, -170f), new Vector2(260f, 90f), font,
