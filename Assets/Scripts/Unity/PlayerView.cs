@@ -258,8 +258,10 @@ namespace Handball.Unity
             switch (Model.State)
             {
                 case PlayerState.WindUp:
+                    // armRaise lowers the roll that hangs the arm, so a big value does not raise the arm:
+                    // it splays it out to the side. The swing term alone poses a throwing arm.
                     _armSwing = Mathf.Lerp(_armSwing, -105f, dt * 9f);
-                    armRaise = 55f;
+                    armRaise = 0f;
                     break;
                 case PlayerState.Blocking:
                     _armSwing = Mathf.Lerp(_armSwing, -150f, dt * 8f);
@@ -277,15 +279,15 @@ namespace Handball.Unity
                 case PlayerState.Airborne:
                     // the jump shot: the shooting arm up and back, the body stretched
                     _armSwing = Mathf.Lerp(_armSwing, -120f, dt * 12f);
-                    armRaise = 65f;
+                    armRaise = 0f;
                     break;
                 case PlayerState.Passing:
                     _armSwing = Mathf.Lerp(_armSwing, 35f, dt * 14f);
-                    armRaise = 10f;
+                    armRaise = 0f;
                     break;
                 case PlayerState.Celebrating:
                     _armSwing = Mathf.Lerp(_armSwing, -160f, dt * 7f);
-                    armRaise = 30f;
+                    armRaise = 0f;
                     break;
                 case PlayerState.Fallen:
                     _armSwing = Mathf.Lerp(_armSwing, -30f, dt * 8f);
