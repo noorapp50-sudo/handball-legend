@@ -116,6 +116,64 @@ namespace Handball.Core
             return CourtGeometry.ClampToCourt(pos, DefendDir, 0.35f);
         }
 
+        // ---------------------------------------------------------------- individual marking
+        private readonly Dictionary<Player, Player> _marks = new Dictionary<Player, Player>();
+        private float _markTimer;
+
+        /// <summary>
+        /// Greedy man-marking assignment, refreshed about once a second: the defender nearest the attacking
+        /// pivot takes him, the rest pick up the nearest unclaimed attacker. The carrier is left to the
+        /// pressing defender, so nobody is assigned twice.
+        /// </summary>
+        public Player MarkOf(Player defender)
+        {
+            Player carrier = _m.Ball.Holder;
+            if (carrier == null || carrier.Side == _team.Side) return null;
+
+            if (_markTimer <= 0f || _marks.Count == 0)
+            {
+                _markTimer = 1.0f;
+                _marks.Clear();
+
+                var attackers = new List<Player>();
+                foreach (var a in _m.TeamOf(carrier.Side).OnCourtPlayers())
+                    if (a.IsActive && !a.IsGoalkeeper && a != carrier) attackers.Add(a);
+
+                Player pressing = _m.ClosestDefenderTo(carrier);
+
+                // the pivot first: whoever is closest to him owns him
+                Player pivot = null;
+                foreach (var a in attackers) if (a.Role == PlayerRole.Pivot) { pivot = a; break; }
+                if (pivot != null)
+                {
+                    Player best = null; float bestD = 99f;
+                    foreach (var dfn in _team.OnCourtPlayers())
+                    {
+                        if (!dfn.IsActive || dfn.IsGoalkeeper || dfn == pressing) continue;
+                        float dd = (dfn.Position - pivot.Position).LengthXZ;
+                        if (dd < bestD) { bestD = dd; best = dfn; }
+                    }
+                    if (best != null) _marks[best] = pivot;
+                }
+
+                foreach (var a in attackers)
+                {
+                    if (a == pivot) continue;
+                    Player best = null; float bestD = 99f;
+                    foreach (var dfn in _team.OnCourtPlayers())
+                    {
+                        if (!dfn.IsActive || dfn.IsGoalkeeper || dfn == pressing || _marks.ContainsKey(dfn)) continue;
+                        float dd = (dfn.Position - a.Position).LengthXZ;
+                        if (dd < bestD) { bestD = dd; best = dfn; }
+                    }
+                    if (best != null) _marks[best] = a;
+                }
+            }
+
+            _markTimer -= MatchEngine.Dt;
+            return _marks.TryGetValue(defender, out var mark) ? mark : null;
+        }
+
         /// <summary>Where a player should be when the team is attacking in transition.</summary>
         public Vec3 FastBreakLane(Player p)
         {

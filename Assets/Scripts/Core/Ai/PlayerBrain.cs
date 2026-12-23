@@ -18,6 +18,7 @@ namespace Handball.Core
         private float _decisionTimer;
         private float _tackleCooldown;
         private float _pressure;
+        private float _screenTimer;   // how long this player keeps a screen up
         private float _runTimer;
         private Vec3 _runTarget;
         private bool _hasRunTarget;
@@ -283,6 +284,31 @@ namespace Handball.Core
                 }
             }
 
+            // a back-court player steps out to screen when the carrier is being pressed, then rolls to the
+            // 6 m line: the pick-and-roll that every modern attack runs
+            _screenTimer -= dt;
+            bool isBack = _p.Role == PlayerRole.LeftBack || _p.Role == PlayerRole.RightBack || _p.Role == PlayerRole.CentreBack;
+            if (isBack && carrier != null && carrier != _p && carrier.Side == _p.Side)
+            {
+                float gapToCarrier = (carrier.Position - _p.Position).LengthXZ;
+                if (_screenTimer <= 0f && gapToCarrier < 8f && PressureOn(carrier) > 0.9f && _rng.Chance(0.5f))
+                    _screenTimer = _rng.Range(1.6f, 2.8f);
+
+                if (_screenTimer > 0f)
+                {
+                    Player marker = _m.NearestOpponent(carrier);
+                    if (marker != null)
+                    {
+                        Vec3 screenSpot = Vec3.Lerp(carrier.Position, marker.Position, 0.55f);
+                        target = CourtGeometry.ClampToCourt(screenSpot, DefendDir, 0.6f);
+                        _p.DesiredSpeed = Math.Min(_p.DesiredSpeed, 0.6f);
+                    }
+                    // the last third of the screen is the roll to the goal area
+                    if (_screenTimer < 0.7f)
+                        target = CourtGeometry.SixMetreLinePoint(AttackDir, _p.Position.Z * 0.6f);
+                }
+            }
+
             // periodic cutting run for the wings
             if (_runTimer <= 0f && !_hasRunTarget && _rng.Chance(0.02f))
             {
@@ -306,15 +332,24 @@ namespace Handball.Core
             Player carrier = _m.Ball.Holder;
             Vec3 target = _teamAI.DefenceAnchor(_p);
 
-            // mark the nearest attacker in the zone
-            Player mark = _m.NearestOpponent(_p);
+            // individual marking: the assigned man, body between him and our goal, an arm's length away
+            Player mark = _teamAI.MarkOf(_p);
+            if (mark == null || mark == carrier || mark.Role == PlayerRole.Goalkeeper)
+                mark = _m.NearestOpponent(_p);
+
             if (mark != null && mark != carrier && mark.Role != PlayerRole.Goalkeeper)
             {
                 float markDist = (mark.Position - _p.Position).LengthXZ;
-                if (markDist < 6f && Math.Abs(mark.Position.Z) < 8.5f)
+                // only mark when the man is on the ball side or is the pivot: otherwise the zone holds
+                bool ballSide = (_m.Ball.Position - mark.Position).LengthXZ < 9f;
+                if (markDist < 7f && Math.Abs(mark.Position.Z) < 9f && (ballSide || mark.Role == PlayerRole.Pivot))
                 {
-                    Vec3 between = Vec3.Lerp(mark.Position, CourtGeometry.GoalCenter(DefendDir), 0.22f);
-                    target = Vec3.Lerp(target, between, 0.35f);
+                    // stand goal-side of him at about 1.1 m: close enough to contest the catch, far enough
+                    // not to be beaten by one step
+                    Vec3 toGoal = (CourtGeometry.GoalCenter(DefendDir) - mark.Position).Flat.Normalized;
+                    Vec3 spot = mark.Position + toGoal * 1.1f;
+                    bool tight = mark.Role == PlayerRole.Pivot;
+                    target = Vec3.Lerp(target, spot, tight ? 0.85f : 0.55f);
                 }
             }
 

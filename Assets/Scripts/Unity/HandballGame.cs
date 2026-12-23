@@ -98,6 +98,15 @@ namespace Handball.Unity
             ball.transform.localScale = Vector3.one * (HandballSpec.BallRadius * 2f);
             var mat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
             mat.color = new Color(0.92f, 0.72f, 0.20f);
+
+            // the ball's panel texture, if the art shipped with the build
+            Texture2D ballTex = null;
+            try { ballTex = Resources.Load<Texture2D>("Art/ball-tex"); } catch { }
+            if (ballTex != null)
+            {
+                mat.mainTexture = ballTex;
+                mat.color = Color.white;
+            }
             ball.GetComponent<Renderer>().sharedMaterial = mat;
             Object.Destroy(ball.GetComponent<Collider>());
             BallView = ball.transform;

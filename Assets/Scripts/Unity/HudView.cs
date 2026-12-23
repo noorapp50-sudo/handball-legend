@@ -170,6 +170,34 @@ namespace Handball.Unity
             bg.color = new Color(0.03f, 0.05f, 0.09f, 0.97f);
             _menuRoot = panelGo;
 
+            // the arena photograph behind the menu, if the art shipped with the build
+            Texture2D tex = null;
+            try { tex = Resources.Load<Texture2D>("Art/menu-bg"); } catch { }
+            if (tex != null)
+            {
+                var photoGo = new GameObject("MenuPhoto");
+                photoGo.transform.SetParent(panelGo.transform, false);
+                var prt = photoGo.AddComponent<RectTransform>();
+                prt.anchorMin = Vector2.zero;
+                prt.anchorMax = Vector2.one;
+                prt.offsetMin = Vector2.zero;
+                prt.offsetMax = Vector2.zero;
+                var photo = photoGo.AddComponent<RawImage>();
+                photo.texture = tex;
+                photo.color = new Color(0.85f, 0.88f, 0.95f, 1f);
+
+                // a dark scrim so the title and the buttons stay readable over the photograph
+                var scrimGo = new GameObject("MenuScrim");
+                scrimGo.transform.SetParent(panelGo.transform, false);
+                var srt = scrimGo.AddComponent<RectTransform>();
+                srt.anchorMin = Vector2.zero;
+                srt.anchorMax = Vector2.one;
+                srt.offsetMin = Vector2.zero;
+                srt.offsetMax = Vector2.zero;
+                var scrim = scrimGo.AddComponent<Image>();
+                scrim.color = new Color(0.02f, 0.04f, 0.07f, 0.55f);
+            }
+
             MakeText(panelGo.transform, "Title", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(0f, 300f), new Vector2(1400f, 140f), 96, TextAnchor.MiddleCenter, font, "HANDBALL LEGEND");
             MakeText(panelGo.transform, "Sub", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),

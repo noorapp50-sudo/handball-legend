@@ -273,10 +273,27 @@ namespace Handball.Unity
 
             if (_spine != null)
             {
-                float lean = moving ? Mathf.Clamp(speed * 1.6f, 0f, 14f) : 0f;
-                _spine.localRotation = Quaternion.Euler(lean, 0f, 0f);
-                _chest.localRotation = Quaternion.Euler(-lean * 0.4f, 0f, 0f);
-                _hips.localPosition = new Vector3(0f, 0.98f - Mathf.Abs(Mathf.Sin(_phase)) * 0.03f * stride, 0f);
+                // lean into the run, twist the shoulders against the legs, and keep the head level
+                float lean = moving ? Mathf.Clamp(speed * 1.7f, 0f, 16f) : 0f;
+                float twist = Mathf.Sin(_phase) * 6f * stride;
+                _spine.localRotation = Quaternion.Euler(lean, twist, 0f);
+                _chest.localRotation = Quaternion.Euler(-lean * 0.45f, -twist * 0.6f, 0f);
+                _neck.localRotation = Quaternion.Euler(-lean * 0.55f, -twist * 0.4f, 0f);
+
+                // a real stride drops the hips at mid-stance and lifts them at push-off
+                float bob = -Mathf.Abs(Mathf.Cos(_phase)) * 0.045f * stride;
+                _hips.localPosition = new Vector3(0f, 0.98f + bob, 0f);
+            }
+
+            // a goalkeeper in his stance rocks gently side to side, weight on the balls of his feet
+            if (Model.IsGoalkeeper && !moving && Model.State != PlayerState.Airborne)
+            {
+                float rock = Mathf.Sin(_phase * 0.6f) * 2.5f;
+                _hips.localRotation = Quaternion.Euler(0f, 0f, rock);
+                _thighL.localRotation = Quaternion.Euler(-6f, 0f, 0f);
+                _thighR.localRotation = Quaternion.Euler(-6f, 0f, 0f);
+                _shinL.localRotation = Quaternion.Euler(14f, 0f, 0f);
+                _shinR.localRotation = Quaternion.Euler(14f, 0f, 0f);
             }
         }
     }
