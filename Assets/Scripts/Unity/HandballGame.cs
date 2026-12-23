@@ -211,7 +211,9 @@ namespace Handball.Unity
             var camGo = new GameObject("MatchCamera");
             Cam = camGo.AddComponent<Camera>();
             Cam.fieldOfView = 55f;
-            Cam.transform.position = new Vector3(0f, 22f, -26f);
+            // inside the hall and under the roof, so the first frame the menu sits over is the arena and
+            // not the outside of the stands
+            Cam.transform.position = new Vector3(0f, 11.5f, -18f);
             Cam.transform.LookAt(new Vector3(0f, 0f, 0f));
             camGo.AddComponent<AudioListener>();
         }
@@ -482,7 +484,10 @@ namespace Handball.Unity
 
                 case 3:   // crane, high behind one goal looking down the court
                     target = new Vector3(ball.x * 0.5f, 0f, ball.z * 0.4f);
-                    wanted = new Vector3(-(halfL + 14f), 16f, ball.z * 0.2f - 2f);
+                    // the roof sits at 12.5 m and covers the whole hall, so a crane above it frames the roof
+                    // top and nothing else: that was the flat grey void after kickoff, and cycling the
+                    // camera cured it because every other angle sits under the roof
+                    wanted = new Vector3(-(halfL + 6f), 11f, ball.z * 0.2f - 2f);
                     break;
 
                 case 4:   // steadicam following the ball
@@ -500,7 +505,7 @@ namespace Handball.Unity
             // boards and end up in the crowd, half the frame filled with seats
             wanted.x = Mathf.Clamp(wanted.x, -(halfL + 9.5f), halfL + 9.5f);
             wanted.z = Mathf.Clamp(wanted.z, -(halfW + 10.5f), halfW + 10.5f);
-            wanted.y = Mathf.Clamp(wanted.y, 4.5f, 24f);
+            wanted.y = Mathf.Clamp(wanted.y, 4.5f, 11.5f);   // under the roof, never above it
 
             if (cut)
             {
