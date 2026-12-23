@@ -496,6 +496,12 @@ namespace Handball.Unity
                     break;
             }
 
+            // the camera stays inside the hall: the steadicam used to follow the ball out through the
+            // boards and end up in the crowd, half the frame filled with seats
+            wanted.x = Mathf.Clamp(wanted.x, -(halfL + 9.5f), halfL + 9.5f);
+            wanted.z = Mathf.Clamp(wanted.z, -(halfW + 10.5f), halfW + 10.5f);
+            wanted.y = Mathf.Clamp(wanted.y, 4.5f, 24f);
+
             if (cut)
             {
                 // a broadcast cut is instant; only continuous modes glide
