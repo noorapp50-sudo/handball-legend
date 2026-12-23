@@ -27,6 +27,7 @@ namespace Handball.Unity
         private GameObject _staminaBar;
         private RectTransform _staminaFillRect;
         private GameObject _menuRoot;
+        private GameObject _hudRoot;
         private GameObject _resultRoot;
         private GameObject _pauseRoot;
         private Text _resultScore;
@@ -83,50 +84,60 @@ namespace Handball.Unity
 
             Font font = GetFont();
 
-            _homeText = MakeText(canvasGo.transform, "Home", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            // everything that belongs to a running match lives here, so the menu can hide all of it
+            var hudGo = new GameObject("Hud");
+            hudGo.transform.SetParent(canvasGo.transform, false);
+            var hudRt = hudGo.AddComponent<RectTransform>();
+            hudRt.anchorMin = Vector2.zero;
+            hudRt.anchorMax = Vector2.one;
+            hudRt.offsetMin = Vector2.zero;
+            hudRt.offsetMax = Vector2.zero;
+            _hudRoot = hudGo;
+
+            _homeText = MakeText(hudRt.transform, "Home", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(-330f, -70f), new Vector2(320f, 90f), 52, TextAnchor.MiddleRight, font, "NILE");
-            _awayText = MakeText(canvasGo.transform, "Away", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            _awayText = MakeText(hudRt.transform, "Away", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(330f, -70f), new Vector2(320f, 90f), 52, TextAnchor.MiddleLeft, font, "DELTA");
-            _statusText = MakeText(canvasGo.transform, "Status", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            _statusText = MakeText(hudRt.transform, "Status", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -112f), new Vector2(1200f, 44f), 26, TextAnchor.MiddleCenter, font, "");
             _statusText.color = new Color(1f, 0.84f, 0.45f);
-            _ticker = MakeText(canvasGo.transform, "Ticker", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            _ticker = MakeText(hudRt.transform, "Ticker", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -150f), new Vector2(1400f, 60f), 30, TextAnchor.MiddleCenter, font, "");
-            _scoreText = MakeText(canvasGo.transform, "Score", new Vector2(0f, 1f), new Vector2(0.5f, 1f),
+            _scoreText = MakeText(hudRt.transform, "Score", new Vector2(0f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -70f), new Vector2(900f, 120f), 84, TextAnchor.MiddleCenter, font, "0 - 0");
-            _clockText = MakeText(canvasGo.transform, "Clock", new Vector2(1f, 1f), new Vector2(1f, 1f),
+            _clockText = MakeText(hudRt.transform, "Clock", new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(-160f, -70f), new Vector2(300f, 110f), 64, TextAnchor.MiddleRight, font, "30:00");
-            _phaseText = MakeText(canvasGo.transform, "Phase", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            _phaseText = MakeText(hudRt.transform, "Phase", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 150f), new Vector2(1200f, 70f), 40, TextAnchor.MiddleCenter, font, "");
 
             // touch controls
-            MakeButton(canvasGo.transform, "Pass", new Vector2(1f, 0f), new Vector2(-160f, 220f), new Vector2(220f, 120f), font,
+            MakeButton(hudRt.transform, "Pass", new Vector2(1f, 0f), new Vector2(-160f, 220f), new Vector2(220f, 120f), font,
                 new Color(0.15f, 0.45f, 0.85f), () => PressPass());
-            MakeButton(canvasGo.transform, "Shoot", new Vector2(1f, 0f), new Vector2(-160f, 370f), new Vector2(220f, 150f), font,
+            MakeButton(hudRt.transform, "Shoot", new Vector2(1f, 0f), new Vector2(-160f, 370f), new Vector2(220f, 150f), font,
                 new Color(0.85f, 0.35f, 0.15f), () => BeginShoot());
-            MakeButton(canvasGo.transform, "Tackle", new Vector2(0f, 0f), new Vector2(170f, 220f), new Vector2(220f, 120f), font,
+            MakeButton(hudRt.transform, "Tackle", new Vector2(0f, 0f), new Vector2(170f, 220f), new Vector2(220f, 120f), font,
                 new Color(0.30f, 0.30f, 0.34f), () => PressTackle());
-            _stick = TouchStick.Create(canvasGo.transform, new Vector2(0f, 0f), new Vector2(210f, 210f), 300f, font);
-            MakeButton(canvasGo.transform, "CAM", new Vector2(0f, 1f), new Vector2(160f, -170f), new Vector2(260f, 90f), font,
+            _stick = TouchStick.Create(hudRt.transform, new Vector2(0f, 0f), new Vector2(210f, 210f), 300f, font);
+            MakeButton(hudRt.transform, "CAM", new Vector2(0f, 1f), new Vector2(160f, -170f), new Vector2(260f, 90f), font,
                 new Color(0.25f, 0.35f, 0.55f), () => { _game.CameraMode = (_game.CameraMode + 1) % 5; RefreshCameraLabel(); });
-            _cameraLabel = MakeText(canvasGo.transform, "CameraLabel", new Vector2(0f, 1f), new Vector2(0f, 1f),
+            _cameraLabel = MakeText(hudRt.transform, "CameraLabel", new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(160f, -235f), new Vector2(260f, 50f), 26, TextAnchor.MiddleCenter, font, "BROADCAST");
             _cameraLabel.color = new Color(0.80f, 0.86f, 0.95f);
-            MakeButton(canvasGo.transform, "T/O", new Vector2(1f, 1f), new Vector2(-190f, -170f), new Vector2(110f, 70f), font,
+            MakeButton(hudRt.transform, "T/O", new Vector2(1f, 1f), new Vector2(-190f, -170f), new Vector2(110f, 70f), font,
                 new Color(0.45f, 0.30f, 0.20f), () => _game.CallTimeout());
-            MakeButton(canvasGo.transform, "DEF", new Vector2(1f, 1f), new Vector2(-70f, -260f), new Vector2(110f, 70f), font,
+            MakeButton(hudRt.transform, "DEF", new Vector2(1f, 1f), new Vector2(-70f, -260f), new Vector2(110f, 70f), font,
                 new Color(0.30f, 0.32f, 0.42f), () => { _game.CycleDefence(); RefreshDefenceLabel(); });
-            _defenceLabel = MakeText(canvasGo.transform, "DefenceLabel", new Vector2(1f, 1f), new Vector2(1f, 1f),
+            _defenceLabel = MakeText(hudRt.transform, "DefenceLabel", new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(-70f, -315f), new Vector2(160f, 40f), 24, TextAnchor.MiddleCenter, font, "6-0");
             _defenceLabel.color = new Color(0.82f, 0.88f, 0.98f);
-            MakeButton(canvasGo.transform, "ATT", new Vector2(1f, 1f), new Vector2(-190f, -260f), new Vector2(110f, 70f), font,
+            MakeButton(hudRt.transform, "ATT", new Vector2(1f, 1f), new Vector2(-190f, -260f), new Vector2(110f, 70f), font,
                 new Color(0.26f, 0.42f, 0.34f), () => { _game.CycleAttack(); RefreshAttackLabel(); });
-            _attackLabel = MakeText(canvasGo.transform, "AttackLabel", new Vector2(1f, 1f), new Vector2(1f, 1f),
+            _attackLabel = MakeText(hudRt.transform, "AttackLabel", new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(-190f, -315f), new Vector2(160f, 40f), 24, TextAnchor.MiddleCenter, font, "3-3");
             _attackLabel.color = new Color(0.82f, 0.98f, 0.88f);
-            MakeButton(canvasGo.transform, "II", new Vector2(1f, 1f), new Vector2(-70f, -170f), new Vector2(90f, 70f), font,
+            MakeButton(hudRt.transform, "II", new Vector2(1f, 1f), new Vector2(-70f, -170f), new Vector2(90f, 70f), font,
                 new Color(0.22f, 0.24f, 0.30f), () => TogglePause());
-            _modeButton = MakeButton(canvasGo.transform, "AI", new Vector2(0f, 1f), new Vector2(160f, -70f), new Vector2(260f, 90f), font,
+            _modeButton = MakeButton(hudRt.transform, "AI", new Vector2(0f, 1f), new Vector2(160f, -70f), new Vector2(260f, 90f), font,
                 new Color(0.20f, 0.60f, 0.35f), () =>
                 {
                     // in single-player mode the button switches player; otherwise it changes the mode
@@ -292,6 +303,7 @@ namespace Handball.Unity
             if (_pauseRoot != null) _pauseRoot.SetActive(false);
             if (_game != null) { _game.Paused = false; _game.Started = false; }   // freeze the match while the menu is up
             if (_menuRoot != null) _menuRoot.SetActive(true);
+            if (_hudRoot != null) _hudRoot.SetActive(false);
         }
 
         private void RefreshResult()
@@ -495,6 +507,7 @@ namespace Handball.Unity
             _game.StartGame(_selected, _selectedControl);
             _game.ApplyPreMatch(_selectedDefence, _selectedAttack, _selectedCamera);
             if (_menuRoot != null) _menuRoot.SetActive(false);
+            if (_hudRoot != null) _hudRoot.SetActive(true);
         }
 
         private static Text MakeText(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax,

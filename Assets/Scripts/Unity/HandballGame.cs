@@ -64,7 +64,8 @@ namespace Handball.Unity
         {
             if (string.IsNullOrEmpty(_bootError))
             {
-                GUI.Label(new Rect(8f, 8f, 600f, 30f), "boot: " + _bootStage);
+                // the stage strip is a diagnostic: it stays until boot finishes, then it disappears
+                if (_bootStage != "ready") GUI.Label(new Rect(8f, 8f, 600f, 30f), "boot: " + _bootStage);
                 return;
             }
             if (_errorStyle == null)
