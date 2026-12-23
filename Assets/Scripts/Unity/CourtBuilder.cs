@@ -37,9 +37,7 @@ namespace Handball.Unity
 
         private static Material Mat(Color c, float alpha = 1f)
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null) shader = Shader.Find("Standard");
-            if (shader == null) shader = Shader.Find("Diffuse");
+            Shader shader = MatchShader.Lit;
             var m = new Material(shader);
             m.color = new Color(c.r, c.g, c.b, alpha);
             return m;

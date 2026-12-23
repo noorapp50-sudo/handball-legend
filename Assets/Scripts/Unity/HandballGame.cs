@@ -41,25 +41,71 @@ namespace Handball.Unity
             go.AddComponent<HandballGame>();
         }
 
+        // If anything throws while the match is being built the screen would just stay black, and a
+        // black screen tells nobody why. The error is kept and painted over the game instead.
+        private static string _bootError;
+        private static string _bootStage = "start";
+        private GUIStyle _errorStyle;
+
         private void Awake()
+        {
+            try
+            {
+                BuildScene();
+            }
+            catch (System.Exception e)
+            {
+                _bootError = e.ToString();
+                Debug.LogError("boot failed: " + _bootError);
+            }
+        }
+
+        private void OnGUI()
+        {
+            if (string.IsNullOrEmpty(_bootError))
+            {
+                GUI.Label(new Rect(8f, 8f, 600f, 30f), "boot: " + _bootStage);
+                return;
+            }
+            if (_errorStyle == null)
+            {
+                _errorStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, wordWrap = true };
+                _errorStyle.normal.textColor = Color.white;
+            }
+            GUI.color = new Color(0.6f, 0f, 0f, 0.92f);
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(24f, 24f, Screen.width - 48f, Screen.height - 48f), "BOOT ERROR at stage '" + _bootStage + "'\n\n" + _bootError, _errorStyle);
+        }
+
+        private void BuildScene()
         {
             Instance = this;
             Application.targetFrameRate = 60;
             QualitySettings.vSyncCount = 0;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;   // a match should not dim the phone
 
+            _bootStage = "court";
             CourtBuilder.Build();
+            _bootStage = "lighting";
             SetupLighting();
             Engine = new MatchEngine(20261223);
+            _bootStage = "engine";
             Engine.StartMatch();
+            _bootStage = "players";
             CreatePlayerViews();
+            _bootStage = "referees";
             CreateRefereeViews();
+            _bootStage = "ball";
             CreateBall();
             _audio = MatchAudio.Create(transform);
             _audio.SetVolume(MatchAudio.SavedVolume);
             _crowd = CrowdFx.Create(transform);
+            _bootStage = "camera";
             CreateCamera();
+            _bootStage = "hud";
             HudView.Create(this);
+            _bootStage = "ready";
             StartCoroutine(LoadBodies());
         }
 
@@ -102,8 +148,7 @@ namespace Handball.Unity
         /// </summary>
         private System.Collections.IEnumerator LoadBodies()
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null) shader = Shader.Find("Standard");
+            Shader shader = MatchShader.Lit;
             yield return _models.LoadAll(this, BodyFiles, shader);
             if (_models.Loaded) AttachBodies();
             else Debug.LogWarning("no player bodies loaded: " + _models.Error);
@@ -136,7 +181,7 @@ namespace Handball.Unity
             var ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             ball.name = "Ball";
             ball.transform.localScale = Vector3.one * (HandballSpec.BallRadius * 2f);
-            var mat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            var mat = new Material(MatchShader.Lit);
             mat.color = new Color(0.92f, 0.72f, 0.20f);
 
             // the ball's panel texture, if the art shipped with the build
@@ -222,10 +267,13 @@ namespace Handball.Unity
             _exitTimers.Clear();
 
             Engine = new MatchEngine(20261223 + Random.Range(0, 1000), difficulty);
+            _bootStage = "engine";
             Engine.StartMatch();
             CameraMode = PlayerPrefs.GetInt("handball.camera", 0);
             SetControlMode(control);
+            _bootStage = "players";
             CreatePlayerViews();
+            _bootStage = "referees";
             CreateRefereeViews();
             Started = true;
         }
@@ -251,8 +299,11 @@ namespace Handball.Unity
             _views.Clear();
             _refereeViews.Clear();
             Engine = new MatchEngine(20261223 + Random.Range(0, 1000));
+            _bootStage = "engine";
             Engine.StartMatch();
+            _bootStage = "players";
             CreatePlayerViews();
+            _bootStage = "referees";
             CreateRefereeViews();
         }
 
