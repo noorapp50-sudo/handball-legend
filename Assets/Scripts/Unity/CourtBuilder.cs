@@ -182,7 +182,7 @@ namespace Handball.Unity
             Material concrete = Mat(new Color(0.22f, 0.23f, 0.25f));
             Material boardA = Mat(new Color(0.85f, 0.20f, 0.18f));
             Material boardB = Mat(new Color(0.95f, 0.95f, 0.95f));
-            Material roofMat = Mat(new Color(0.10f, 0.11f, 0.13f));
+            Material roofMat = Mat(new Color(0.34f, 0.36f, 0.40f));   // a lit hall ceiling, not a black slab
 
             float halfL = HandballSpec.HalfLength;
             float halfW = HandballSpec.HalfWidth;
@@ -396,8 +396,9 @@ namespace Handball.Unity
             {
                 if (k == 0) continue;
                 Material b = (k % 2 == 0) ? bannerA : bannerB;
-                Box(root, new Vector3(k * 5.5f, 9.6f, -(halfW + 9.5f)), new Vector3(2.2f, 3.4f, 0.08f), b);
-                Box(root, new Vector3(k * 5.5f, 9.6f, halfW + 9.5f), new Vector3(2.2f, 3.4f, 0.08f), b);
+                // hung from the truss, not floating in mid air where they were left when the roof went up
+                Box(root, new Vector3(k * 5.5f, 14.6f, -(halfW + 9.5f)), new Vector3(2.2f, 3.4f, 0.08f), b);
+                Box(root, new Vector3(k * 5.5f, 14.6f, halfW + 9.5f), new Vector3(2.2f, 3.4f, 0.08f), b);
             }
 
             // the media row: a long desk with seats on the far touchline
@@ -429,7 +430,11 @@ namespace Handball.Unity
         private static void BuildTvCamera(Transform parent, Vector3 pos, Vector3 aim, Material metal, Material body)
         {
             Box(parent, pos + new Vector3(0f, -0.25f, 0f), new Vector3(1.1f, 0.12f, 0.8f), metal);
-            Box(parent, pos + new Vector3(0f, -0.9f, 0f), new Vector3(0.12f, 1.3f, 0.12f), metal);
+            // a column down to the top of the stands: the old 1.3 m stub left the platform hanging in mid air
+            // on the wall, which is what read as a floating grey rectangle
+            float standTop = 3.4f;
+            float column = Mathf.Max(0.8f, pos.y - standTop);
+            Box(parent, new Vector3(pos.x, standTop + column * 0.5f, pos.z), new Vector3(0.18f, column, 0.18f), metal);
             Vector3 dir = aim.normalized;
             Box(parent, pos + dir * 0.35f, new Vector3(0.34f, 0.30f, 0.62f), body);
             Box(parent, pos + dir * 0.78f, new Vector3(0.22f, 0.22f, 0.22f), metal);

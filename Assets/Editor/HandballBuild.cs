@@ -36,11 +36,18 @@ namespace Handball.EditorTools
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7;
             PlayerSettings.colorSpace = ColorSpace.Gamma;
 
-            // Physics must survive the WebGL build. Unity strips engine modules that no scene object uses,
-            // and this game builds every collider at runtime, so BoxCollider and SphereCollider were being
-            // stripped: the console threw "Can't add component because class 'BoxCollider' doesn't exist!"
-            // and the ball, the players and the goal line had nothing to collide with.
-            PlayerSettings.stripEngineCode = false;
+            // Physics must survive the WebGL build. The real fix is the preprocess hook below, which also
+            // runs on the cloud; this line only matters when someone builds from the editor menu.
+            try
+            {
+                var stripProp = typeof(PlayerSettings).GetProperty("stripEngineCode",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                if (stripProp != null && stripProp.CanWrite) stripProp.SetValue(null, false);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Handball] could not set stripEngineCode: " + e.Message);
+            }
 
             // OpenGL ES 3 only on Android: Vulkan still misbehaves on a lot of mid-range phones, and this
             // game is all simple geometry, so the older API costs nothing

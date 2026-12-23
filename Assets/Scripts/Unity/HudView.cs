@@ -108,8 +108,10 @@ namespace Handball.Unity
                 new Vector2(0f, -70f), new Vector2(900f, 120f), 84, TextAnchor.MiddleCenter, font, "0 - 0");
             _clockText = MakeText(hudRt.transform, "Clock", new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(-160f, -70f), new Vector2(300f, 110f), 64, TextAnchor.MiddleRight, font, "30:00");
+            // stacked above the broadcast strip, which occupies 40 to 136 px: phase on top, then the
+            // player you control, then the stamina bar
             _phaseText = MakeText(hudRt.transform, "Phase", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 150f), new Vector2(1200f, 70f), 40, TextAnchor.MiddleCenter, font, "");
+                new Vector2(0f, 270f), new Vector2(1200f, 70f), 40, TextAnchor.MiddleCenter, font, "");
 
             // touch controls
             MakeButton(hudRt.transform, "Pass", new Vector2(1f, 0f), new Vector2(-160f, 220f), new Vector2(220f, 120f), font,
@@ -165,7 +167,7 @@ namespace Handball.Unity
         private void BuildPlayerTag(Transform parent, Font font)
         {
             _playerTag = MakeText(parent, "PlayerTag", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 96f), new Vector2(900f, 44f), 26, TextAnchor.MiddleCenter, font, "");
+                new Vector2(0f, 197f), new Vector2(900f, 44f), 26, TextAnchor.MiddleCenter, font, "");
             _playerTag.color = new Color(0.85f, 0.92f, 1f);
 
             var barGo = new GameObject("StaminaBar");
@@ -174,7 +176,7 @@ namespace Handball.Unity
             rt.anchorMin = new Vector2(0.5f, 0f);
             rt.anchorMax = new Vector2(0.5f, 0f);
             rt.pivot = new Vector2(0.5f, 0f);
-            rt.anchoredPosition = new Vector2(0f, 64f);
+            rt.anchoredPosition = new Vector2(0f, 157f);
             rt.sizeDelta = new Vector2(420f, 14f);
             var bg = barGo.AddComponent<Image>();
             bg.color = new Color(0.10f, 0.12f, 0.16f, 0.85f);

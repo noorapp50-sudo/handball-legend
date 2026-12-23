@@ -64,8 +64,8 @@ namespace Handball.Unity
         {
             if (string.IsNullOrEmpty(_bootError))
             {
-                // the stage strip is a diagnostic: it stays until boot finishes, then it disappears
-                if (_bootStage != "ready") GUI.Label(new Rect(8f, 8f, 600f, 30f), "boot: " + _bootStage);
+                // no stage strip: it never cleared after the first match, so it sat over the HUD in every
+                // later match, clipped at the top-left corner. The boot error label below is the one that stays.
                 return;
             }
             if (_errorStyle == null)
@@ -505,7 +505,7 @@ namespace Handball.Unity
             // boards and end up in the crowd, half the frame filled with seats
             wanted.x = Mathf.Clamp(wanted.x, -(halfL + 9.5f), halfL + 9.5f);
             wanted.z = Mathf.Clamp(wanted.z, -(halfW + 10.5f), halfW + 10.5f);
-            wanted.y = Mathf.Clamp(wanted.y, 4.5f, 11.5f);   // under the roof, never above it
+            wanted.y = Mathf.Clamp(wanted.y, 4.5f, 9.5f);   // well under the roof, which otherwise fills the frame
 
             if (cut)
             {
