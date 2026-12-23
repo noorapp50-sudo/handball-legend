@@ -110,10 +110,22 @@ namespace Handball.EditorTools
 
             public void OnPreprocessBuild(BuildReport report)
             {
+                // set through reflection: the property has moved around between Unity versions, and a
+                // compile error here would fail the whole cloud build for a setting the scene object below
+                // already covers
                 try
                 {
-                    PlayerSettings.stripEngineCode = false;
-                    Debug.Log("[Handball] stripEngineCode set to " + PlayerSettings.stripEngineCode);
+                    var prop = typeof(PlayerSettings).GetProperty("stripEngineCode",
+                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                    if (prop != null && prop.CanWrite)
+                    {
+                        prop.SetValue(null, false);
+                        Debug.Log("[Handball] stripEngineCode set to " + prop.GetValue(null));
+                    }
+                    else
+                    {
+                        Debug.Log("[Handball] stripEngineCode not found on this Unity version, relying on the scene object");
+                    }
                 }
                 catch (Exception e)
                 {
