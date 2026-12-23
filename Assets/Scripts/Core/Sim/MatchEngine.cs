@@ -635,13 +635,13 @@ namespace Handball.Core
                 if (dist < nearest) { nearest = dist; }
                 bool inFront = (d.Position.X - p.Position.X) * dir > 0f;
                 float lane = PlayerBrain.PointSegmentDistance(d.Position, p.Position, goalCentre);
-                if (!inFront || lane > 1.8f) continue;
+                if (!inFront || lane > 2.4f) continue;
 
                 // how much of the shooting lane does this defender actually cover? Arms up, close to the
                 // shooter and square in the lane is a real block; a defender two metres away covers nothing.
                 float reach = 0.55f + 0.45f * d.JumpAttr;
-                float laneQ = PlayerMotor.Clamp01(1f - lane / 1.8f);
-                float gapQ = PlayerMotor.Clamp01(1f - (dist - 0.6f) / 4.5f);
+                float laneQ = PlayerMotor.Clamp01(1f - lane / 2.4f);
+                float gapQ = PlayerMotor.Clamp01(1f - (dist - 0.6f) / 5.5f);
                 float blockQ = laneQ * gapQ * reach;
                 if (d.State == PlayerState.Blocking) blockQ *= 1.25f;
                 if (blockQ > bestBlockQ) { bestBlockQ = blockQ; blockerCandidate = d; }

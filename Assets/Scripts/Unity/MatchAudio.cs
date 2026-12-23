@@ -138,6 +138,9 @@ namespace Handball.Unity
 
         public void Thump() { if (_effects != null) _effects.PlayOneShot(_thump, 0.5f); }
 
+        /// <summary>The crowd lifts for a moment when a shot goes up.</summary>
+        public void CrowdSwell() { _roarTimer = Mathf.Max(_roarTimer, 0.7f); }
+
         private void Update()
         {
             // the crowd quietens down again after the roar

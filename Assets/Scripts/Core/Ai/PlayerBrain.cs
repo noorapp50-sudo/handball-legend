@@ -353,6 +353,24 @@ namespace Handball.Core
                 }
             }
 
+            // step into the shooting lane when the carrier is close to our goal: this is what turns marking
+            // into a wall in front of the keeper instead of a row of men standing beside their opponents
+            if (carrier != null && carrier.Side != _p.Side)
+            {
+                float carrierDepth2 = CourtGeometry.DistanceToGoalLine(carrier.Position, DefendDir);
+                if (carrierDepth2 < 8.5f)
+                {
+                    Vec3 goal = CourtGeometry.GoalCenter(DefendDir);
+                    float lane = PlayerBrain.PointSegmentDistance(_p.Position, carrier.Position, goal);
+                    if (lane < 3.2f && (_p.Position - carrier.Position).LengthXZ > 0.9f)
+                    {
+                        Vec3 onLine = CourtGeometry.ClampToCourt(
+                            Vec3.Lerp(carrier.Position, goal, 0.22f), DefendDir, 0.5f);
+                        target = Vec3.Lerp(target, onLine, 0.7f);
+                    }
+                }
+            }
+
             // block a shot that is on its way
             if (carrier != null && carrier.Side != _p.Side)
             {

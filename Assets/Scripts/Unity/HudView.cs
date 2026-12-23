@@ -17,11 +17,17 @@ namespace Handball.Unity
         private Text _modeLabel;
         private Button _modeButton;
         private Text _cameraLabel;
+        private Text _statusText;
+        private GameObject _lowerThird;
+        private Text _ltHome, _ltAway, _ltScore, _ltClock;
         private GameObject _menuRoot;
         private GameObject _resultRoot;
+        private GameObject _pauseRoot;
         private Text _resultScore;
         private Text _resultLine;
         private Difficulty _selected = Difficulty.Normal;
+        private ControlMode _selectedControl = ControlMode.Team;
+        private Text _controlLabel;
 
         private const string PrefDifficulty = "handball.difficulty";
         private const string PrefCamera = "handball.camera";
@@ -70,6 +76,9 @@ namespace Handball.Unity
                 new Vector2(-330f, -70f), new Vector2(320f, 90f), 52, TextAnchor.MiddleRight, font, "NILE");
             _awayText = MakeText(canvasGo.transform, "Away", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(330f, -70f), new Vector2(320f, 90f), 52, TextAnchor.MiddleLeft, font, "DELTA");
+            _statusText = MakeText(canvasGo.transform, "Status", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -112f), new Vector2(1200f, 44f), 26, TextAnchor.MiddleCenter, font, "");
+            _statusText.color = new Color(1f, 0.84f, 0.45f);
             _ticker = MakeText(canvasGo.transform, "Ticker", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -150f), new Vector2(1400f, 60f), 30, TextAnchor.MiddleCenter, font, "");
             _scoreText = MakeText(canvasGo.transform, "Score", new Vector2(0f, 1f), new Vector2(0.5f, 1f),
@@ -92,11 +101,89 @@ namespace Handball.Unity
             _cameraLabel = MakeText(canvasGo.transform, "CameraLabel", new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(160f, -235f), new Vector2(260f, 50f), 26, TextAnchor.MiddleCenter, font, "BROADCAST");
             _cameraLabel.color = new Color(0.80f, 0.86f, 0.95f);
+            MakeButton(canvasGo.transform, "II", new Vector2(1f, 1f), new Vector2(-70f, -170f), new Vector2(90f, 70f), font,
+                new Color(0.22f, 0.24f, 0.30f), () => TogglePause());
             _modeButton = MakeButton(canvasGo.transform, "AI", new Vector2(0f, 1f), new Vector2(160f, -70f), new Vector2(260f, 90f), font,
                 new Color(0.20f, 0.60f, 0.35f), () => { _game.CycleControlMode(); RefreshModeLabel(); });
 
             BuildMenu(canvasGo.transform, font);
             BuildResult(canvasGo.transform, font);
+            BuildPause(canvasGo.transform, font);
+            BuildLowerThird(canvasGo.transform, font);
+        }
+
+        /// <summary>The broadcast lower third: the strip a television director keeps on screen.</summary>
+        private void BuildLowerThird(Transform parent, Font font)
+        {
+            var root = new GameObject("LowerThird");
+            root.transform.SetParent(parent, false);
+            var rt = root.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 0f);
+            rt.anchorMax = new Vector2(0f, 0f);
+            rt.pivot = new Vector2(0f, 0f);
+            rt.anchoredPosition = new Vector2(48f, 48f);
+            rt.sizeDelta = new Vector2(620f, 96f);
+            _lowerThird = root;
+
+            var bar = root.AddComponent<Image>();
+            bar.color = new Color(0.04f, 0.06f, 0.10f, 0.82f);
+
+            var accentGo = new GameObject("Accent");
+            accentGo.transform.SetParent(root.transform, false);
+            var art = accentGo.AddComponent<RectTransform>();
+            art.anchorMin = new Vector2(0f, 0f);
+            art.anchorMax = new Vector2(0f, 1f);
+            art.pivot = new Vector2(0f, 0.5f);
+            art.anchoredPosition = Vector2.zero;
+            art.sizeDelta = new Vector2(10f, 0f);
+            var accent = accentGo.AddComponent<Image>();
+            accent.color = new Color(0.95f, 0.62f, 0.12f, 0.95f);
+
+            _ltHome = MakeText(root.transform, "LtHome", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(28f, 18f), new Vector2(200f, 40f), 28, TextAnchor.MiddleLeft, font, "NILE");
+            _ltAway = MakeText(root.transform, "LtAway", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(28f, -22f), new Vector2(200f, 40f), 28, TextAnchor.MiddleLeft, font, "DELTA");
+            _ltScore = MakeText(root.transform, "LtScore", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(300f, 0f), new Vector2(220f, 80f), 54, TextAnchor.MiddleCenter, font, "0 - 0");
+            _ltClock = MakeText(root.transform, "LtClock", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(470f, 0f), new Vector2(140f, 60f), 30, TextAnchor.MiddleRight, font, "30:00");
+            _ltClock.color = new Color(1f, 0.86f, 0.45f);
+        }
+
+        /// <summary>The pause overlay: resume, restart or go back to the menu.</summary>
+        private void BuildPause(Transform parent, Font font)
+        {
+            var panelGo = new GameObject("Pause");
+            panelGo.transform.SetParent(parent, false);
+            var rt = panelGo.AddComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            var bg = panelGo.AddComponent<Image>();
+            bg.color = new Color(0.02f, 0.04f, 0.07f, 0.82f);
+            _pauseRoot = panelGo;
+
+            MakeText(panelGo.transform, "Paused", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, 160f), new Vector2(800f, 100f), 72, TextAnchor.MiddleCenter, font, "PAUSED");
+
+            MakeButton(panelGo.transform, "RESUME", new Vector2(0.5f, 0.5f), new Vector2(0f, 30f), new Vector2(420f, 96f), font,
+                new Color(0.20f, 0.55f, 0.35f), () => TogglePause());
+            MakeButton(panelGo.transform, "RESTART", new Vector2(0.5f, 0.5f), new Vector2(0f, -90f), new Vector2(420f, 96f), font,
+                new Color(0.75f, 0.45f, 0.12f), () => { _game.RestartMatch(); TogglePause(); });
+            MakeButton(panelGo.transform, "MAIN MENU", new Vector2(0.5f, 0.5f), new Vector2(0f, -210f), new Vector2(420f, 96f), font,
+                new Color(0.26f, 0.30f, 0.40f), () => ShowMenu());
+
+            panelGo.SetActive(false);
+        }
+
+        /// <summary>Opens or closes the pause overlay and freezes the simulation with it.</summary>
+        public void TogglePause()
+        {
+            if (_game == null || !_game.Started || _pauseRoot == null) return;
+            bool open = !_pauseRoot.activeSelf;
+            _pauseRoot.SetActive(open);
+            _game.Paused = open;
         }
 
         /// <summary>The full-time panel: final score, the winner and the two ways out.</summary>
@@ -137,7 +224,8 @@ namespace Handball.Unity
         private void ShowMenu()
         {
             HideResult();
-            if (_game != null) _game.Started = false;   // freeze the match while the menu is up
+            if (_pauseRoot != null) _pauseRoot.SetActive(false);
+            if (_game != null) { _game.Paused = false; _game.Started = false; }   // freeze the match while the menu is up
             if (_menuRoot != null) _menuRoot.SetActive(true);
         }
 
@@ -214,8 +302,37 @@ namespace Handball.Unity
             MakeButton(panelGo.transform, "HARD", new Vector2(0.5f, 0.5f), new Vector2(320f, 20f), new Vector2(260f, 90f), font,
                 new Color(0.60f, 0.25f, 0.20f), () => SelectDifficulty(Difficulty.Hard));
 
-            MakeButton(panelGo.transform, "START MATCH", new Vector2(0.5f, 0.5f), new Vector2(0f, -130f), new Vector2(520f, 120f), font,
+            MakeText(panelGo.transform, "CtrlLabel", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -60f), new Vector2(900f, 40f), 26, TextAnchor.MiddleCenter, font, "CONTROL");
+
+            MakeButton(panelGo.transform, "WHOLE TEAM", new Vector2(0.5f, 0.5f), new Vector2(-330f, -120f), new Vector2(300f, 78f), font,
+                new Color(0.18f, 0.42f, 0.62f), () => SelectControl(ControlMode.Team));
+            MakeButton(panelGo.transform, "ONE PLAYER", new Vector2(0.5f, 0.5f), new Vector2(0f, -120f), new Vector2(300f, 78f), font,
+                new Color(0.24f, 0.50f, 0.36f), () => SelectControl(ControlMode.Player));
+            MakeButton(panelGo.transform, "GOALKEEPER", new Vector2(0.5f, 0.5f), new Vector2(330f, -120f), new Vector2(300f, 78f), font,
+                new Color(0.55f, 0.40f, 0.16f), () => SelectControl(ControlMode.Goalkeeper));
+
+            _controlLabel = MakeText(panelGo.transform, "CtrlNow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -180f), new Vector2(900f, 40f), 24, TextAnchor.MiddleCenter, font, "you control: whole team");
+            _controlLabel.color = new Color(0.72f, 0.82f, 0.94f);
+
+            MakeButton(panelGo.transform, "START MATCH", new Vector2(0.5f, 0.5f), new Vector2(0f, -280f), new Vector2(520f, 110f), font,
                 new Color(0.85f, 0.55f, 0.10f), () => StartFromMenu());
+
+            MakeText(panelGo.transform, "HowTo", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 150f), new Vector2(1500f, 40f), 24, TextAnchor.MiddleCenter, font,
+                "stick = move · PASS · SHOOT (hold to load) · TACKLE · AI switches who you control · CAM switches camera");
+            MakeText(panelGo.transform, "HowTo2", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 110f), new Vector2(1500f, 40f), 22, TextAnchor.MiddleCenter, font,
+                "keyboard: WASD move, E pass, Space shoot, Q tackle, C camera, Tab control mode");
+        }
+
+        private void SelectControl(ControlMode mode)
+        {
+            _selectedControl = mode;
+            if (_controlLabel != null)
+                _controlLabel.text = "you control: " +
+                    (mode == ControlMode.Team ? "whole team" : mode == ControlMode.Player ? "one player" : "goalkeeper");
         }
 
         private void SelectDifficulty(Difficulty d)
@@ -230,7 +347,7 @@ namespace Handball.Unity
             if (_game == null) return;
             PlayerPrefs.SetInt(PrefDifficulty, (int)_selected);
             PlayerPrefs.Save();
-            _game.StartGame(_selected);
+            _game.StartGame(_selected, _selectedControl);
             if (_menuRoot != null) _menuRoot.SetActive(false);
         }
 
@@ -289,6 +406,12 @@ namespace Handball.Unity
             return btn;
         }
 
+        /// <summary>Lets the game refresh the on-screen control label after a keyboard change.</summary>
+        public void RefreshModeLabelPublic()
+        {
+            RefreshModeLabel();
+        }
+
         private void RefreshCameraLabel()
         {
             if (_cameraLabel != null && _game != null) _cameraLabel.text = _game.CameraModeLabel;
@@ -323,6 +446,35 @@ namespace Handball.Unity
                 int minutes = Mathf.FloorToInt(remaining / 60f);
                 int seconds = Mathf.FloorToInt(remaining % 60f);
                 _clockText.text = minutes.ToString("00") + ":" + seconds.ToString("00");
+            }
+
+            // short-handed spells and the passive-play forewarning, the two things a player must see
+            if (_statusText != null)
+            {
+                string status = "";
+                int homeDown = 0, awayDown = 0;
+                foreach (var p in home.Players) if (p.SuspensionTimer > 0f) homeDown++;
+                foreach (var p in away.Players) if (p.SuspensionTimer > 0f) awayDown++;
+                if (homeDown > 0) status += home.Name + " " + homeDown + " down";
+                if (awayDown > 0) status += (status.Length > 0 ? "   ·   " : "") + away.Name + " " + awayDown + " down";
+                if (s.Possession == Side.Home && home.PassiveWarningActive) status += (status.Length > 0 ? "   ·   " : "") + "passive warning: " + home.Name;
+                if (s.Possession == Side.Away && away.PassiveWarningActive) status += (status.Length > 0 ? "   ·   " : "") + "passive warning: " + away.Name;
+                _statusText.text = status;
+            }
+
+            // the lower third only belongs on the broadcast camera
+            if (_lowerThird != null)
+            {
+                bool show = _game.CameraMode == 0;
+                if (_lowerThird.activeSelf != show) _lowerThird.SetActive(show);
+                if (show)
+                {
+                    _ltHome.text = home.Name;
+                    _ltAway.text = away.Name;
+                    _ltScore.text = home.Score + " - " + away.Score;
+                    float rem = Mathf.Max(0f, s.ClockSeconds);
+                    _ltClock.text = Mathf.FloorToInt(rem / 60f).ToString("00") + ":" + Mathf.FloorToInt(rem % 60f).ToString("00");
+                }
             }
 
             if (_homeText != null) _homeText.text = home.Name;

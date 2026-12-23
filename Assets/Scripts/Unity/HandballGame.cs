@@ -125,6 +125,8 @@ namespace Handball.Unity
         private void Update()
         {
             if (!Started) return;
+            if (Input.GetKeyDown(KeyCode.Escape)) HudView.Instance?.TogglePause();
+            if (Paused) return;
             if (Engine == null) return;
 
             // fixed-step simulation, decoupled from frame rate
@@ -155,6 +157,7 @@ namespace Handball.Unity
             if (Input.GetKeyDown(KeyCode.Space)) HudView.Instance?.PressShoot();
             if (Input.GetKeyDown(KeyCode.E)) HudView.Instance?.PressPass();
             if (Input.GetKeyDown(KeyCode.Q)) HudView.Instance?.PressTackle();
+            if (Input.GetKeyDown(KeyCode.Tab)) { CycleControlMode(); HudView.Instance?.RefreshModeLabelPublic(); }
             if (Input.GetKeyDown(KeyCode.C))
             {
                 CameraMode = (CameraMode + 1) % 5;
@@ -166,6 +169,12 @@ namespace Handball.Unity
         /// <summary>Starts a match at the chosen difficulty (the AI side is the away team).</summary>
         public void StartGame(Difficulty difficulty)
         {
+            StartGame(difficulty, ControlMode.Team);
+        }
+
+        /// <summary>Starts a match at the chosen difficulty and puts the player in the chosen control mode.</summary>
+        public void StartGame(Difficulty difficulty, ControlMode control)
+        {
             foreach (var kv in _views) Destroy(kv.Value.gameObject);
             foreach (var r in _refereeViews) Destroy(r.gameObject);
             _views.Clear();
@@ -175,7 +184,7 @@ namespace Handball.Unity
             Engine = new MatchEngine(20261223 + Random.Range(0, 1000), difficulty);
             Engine.StartMatch();
             CameraMode = PlayerPrefs.GetInt("handball.camera", 0);
-            SetControlMode((ControlMode)PlayerPrefs.GetInt("handball.control", (int)ControlMode.Team));
+            SetControlMode(control);
             CreatePlayerViews();
             CreateRefereeViews();
             Started = true;
@@ -219,6 +228,13 @@ namespace Handball.Unity
                     case MatchEventType.Block:
                     case MatchEventType.Rebound:
                         _audio.Thump();
+                        break;
+                    case MatchEventType.Shot:
+                        _audio.CrowdSwell();
+                        break;
+                    case MatchEventType.HalfTime:
+                    case MatchEventType.FullTime:
+                        _audio.Whistle();
                         break;
                 }
             }
@@ -279,6 +295,8 @@ namespace Handball.Unity
 
         /// <summary>False until the player presses Start on the menu.</summary>
         public bool Started;
+        /// <summary>True while the pause overlay is up: the simulation does not advance.</summary>
+        public bool Paused;
 
         public int CameraMode;   // 0 = broadcast director, 1 = main sideline, 2 = behind the goal, 3 = crane, 4 = follow the ball
 
