@@ -1,0 +1,405 @@
+using System;
+using System.Collections.Generic;
+
+namespace Handball.Core
+{
+    /// <summary>
+    /// One player's decision layer. Ball carrier logic (shoot / pass / drive / draw the foul),
+    /// off-ball attacking movement, defensive marking and shot blocking, plus loose-ball chasing.
+    /// </summary>
+    public sealed class PlayerBrain
+    {
+        private readonly MatchEngine _m;
+        private readonly TeamAI _teamAI;
+        private readonly Rng _rng;
+        private readonly Player _p;
+
+        public readonly GoalkeeperAI Goalkeeper;
+        private float _decisionTimer;
+        private float _tackleCooldown;
+        private float _runTimer;
+        private Vec3 _runTarget;
+        private bool _hasRunTarget;
+
+        public PlayerBrain(MatchEngine engine, Player p, TeamAI teamAI, Rng rng)
+        {
+            _m = engine;
+            _p = p;
+            _teamAI = teamAI;
+            _rng = rng;
+            _decisionTimer = rng.Range(0f, 0.2f);
+            if (p.IsGoalkeeper) Goalkeeper = new GoalkeeperAI(engine, p, rng);
+        }
+
+        private int AttackDir => _p.Side == Side.Home ? 1 : -1;
+        private int DefendDir => _p.Side == Side.Home ? -1 : 1;
+
+        public Player Player => _p;
+
+        public void Tick(float dt)
+        {
+            if (!_p.IsActive) return;
+            _tackleCooldown -= dt;
+            _decisionTimer -= dt;
+
+            if (_p.IsGoalkeeper)
+            {
+                Goalkeeper.Tick(dt);
+                if (_m.Ball.Holder == _p && _decisionTimer <= 0f)
+                {
+                    _decisionTimer = 0.4f;
+                    GoalkeeperDistribution();
+                }
+                return;
+            }
+
+            bool attacking = _m.State.Possession == _p.Side;
+
+            if (_m.Ball.Holder == _p)
+            {
+                CarrierTick(dt);
+            }
+            else if (_m.Ball.State == BallState.Loose && IsNearestToLooseBall())
+            {
+                ChaseBall(dt);
+            }
+            else if (attacking)
+            {
+                OffBallAttack(dt);
+            }
+            else
+            {
+                OffBallDefence(dt);
+            }
+        }
+
+        // ------------------------------------------------------------------ ball carrier
+        private void CarrierTick(float dt)
+        {
+            PlayerMotor.FaceTowards(_p, CourtGeometry.GoalCenter(AttackDir), dt);
+
+            if (_decisionTimer > 0f)
+            {
+                // keep driving while the decision timer runs
+                if (_p.State != PlayerState.Carry && _p.State != PlayerState.Dribble)
+                    _p.State = _p.IsDribbling ? PlayerState.Dribble : PlayerState.Carry;
+                return;
+            }
+
+            _decisionTimer = _rng.Range(0.14f, 0.24f);
+
+            float shotValue = EvaluateShot(_p, out float bestAimZ, out float bestAimY, out ShotType shotType);
+            Player bestPass = FindBestPassTarget(out float passValue, out float passValueAfter);
+            float pressure = PressureOn(_p);
+
+            // forced to release the ball
+            Team team = _m.TeamOf(_p.Side);
+            bool passivePressure = team.PassiveWarningActive && team.PassesSinceWarning >= 3;
+
+            bool builtUp = _m.TeamOf(_p.Side).PossessionTime > 18f || _m.IsFastBreak(_p.Side)
+                            ;
+            if (_m.ShotAllowed(_p.Side) && builtUp
+                && (shotValue > 0.42f || (passivePressure && shotValue > 0.24f)))
+            {
+                _m.Shoot(_p, shotType, bestAimZ, bestAimY);
+                return;
+            }
+
+            if (bestPass != null && passValueAfter > shotValue + 0.06f && (pressure < 1.6f || passValueAfter > 0.4f))
+            {
+                _m.Pass(_p, bestPass, ChoosePassType(_p, bestPass));
+                return;
+            }
+
+            // 1 v 1: try to beat the closest defender
+            Player nearest = _m.NearestOpponent(_p);
+            if (nearest != null && pressure < 1.3f && _rng.Chance(0.35f + 0.3f * _p.DecisionAttr))
+            {
+                Vec3 side = new Vec3(0f, 0f, _rng.Chance(0.5f) ? 1f : -1f);
+                Vec3 dir = (side * 1.2f + CourtGeometry.GoalCenter(AttackDir).Flat).Normalized;
+                Drive(dir, 1f);
+                return;
+            }
+
+            // otherwise attack the gap towards the goal
+            Vec3 toGoal = (CourtGeometry.GoalCenter(AttackDir) - _p.Position).Flat;
+            float distToGoal = CourtGeometry.DistanceToGoalLine(_p.Position, AttackDir);
+            if (distToGoal > 8.5f)
+            {
+                Drive(toGoal, 1f);
+                if (!_p.IsDribbling) _m.BeginDribble(_p);
+            }
+            else
+            {
+                // near the 9 m line: probe laterally for a shooting lane
+                Vec3 lateral = new Vec3(0f, 0f, _p.Position.Z > 0f ? -1f : 1f);
+                Drive(lateral, 0.8f);
+            }
+        }
+
+        private void Drive(Vec3 dir, float speed)
+        {
+            if (!_p.IsDribbling && speed > 0.35f) _m.BeginDribble(_p);
+            _p.State = _p.IsDribbling ? PlayerState.Dribble : PlayerState.Carry;
+            _p.DesiredDirection = dir.Flat;
+            _p.DesiredSpeed = speed;
+        }
+
+        /// <summary>Estimated value of shooting now: distance, angle, pressure and the keeper's position.</summary>
+        public float EvaluateShot(Player p, out float aimZ, out float aimY, out ShotType type)
+        {
+            int dir = p.Side == Side.Home ? 1 : -1;
+            float depth = CourtGeometry.DistanceToGoalLine(p.Position, dir);
+            float zAbs = Math.Abs(p.Position.Z);
+            float angleQuality = PlayerMotor.Clamp01(1.35f - zAbs / 9.5f);
+            float distanceQuality = PlayerMotor.Clamp01(1.35f - depth / 12.5f);
+            float pressure = PressureOn(p);
+            float pressureQuality = PlayerMotor.Clamp(0.30f + pressure * 0.22f, 0.30f, 1f);
+            float skill = 0.55f + 0.45f * p.Accuracy;
+
+            float value = distanceQuality * angleQuality * pressureQuality * skill;
+
+            // the pivot at the 6 m line is the highest-percentage shot in the game
+            if (p.Role == PlayerRole.Pivot && depth < 7.5f) value *= 1.35f;
+            if (p.Role == PlayerRole.LeftWing || p.Role == PlayerRole.RightWing)
+                value *= (depth < 8.5f && zAbs > 6f) ? 1.15f : 0.85f;
+
+            // the goalkeeper's position: shooting away from him is better
+            Player gk = _m.GoalkeeperOf(_m.Other(p.Side));
+            float side = 1f;
+            if (gk != null)
+            {
+                side = gk.Position.Z > 0f ? -1f : 1f;
+                value *= 1f - 0.18f * Math.Abs(gk.Position.Z) / 2.2f;
+            }
+
+            // aim at the far side of the goal, high or low depending on the role
+            aimZ = side * _rng.Range(0.35f, 0.72f);
+            aimY = p.Role == PlayerRole.Pivot ? _rng.Range(-0.55f, 0.15f) : _rng.Range(-0.1f, 0.75f);
+
+            if (p.Role == PlayerRole.Pivot) type = ShotType.Pivot;
+            else if (depth < 8.2f && (p.Role == PlayerRole.LeftWing || p.Role == PlayerRole.RightWing)) type = ShotType.Wing;
+            else if (_m.IsFastBreak(p.Side)) type = ShotType.FastBreak;
+            else if (depth > 9.5f) type = ShotType.Standing;
+            else type = ShotType.Jump;
+
+            return PlayerMotor.Clamp01(value);
+        }
+
+        private Player FindBestPassTarget(out float valueNow, out float valueAfter)
+        {
+            valueNow = EvaluateShot(_p, out _, out _, out _);
+            valueAfter = -1f;
+            Player best = null;
+
+            foreach (var mate in _m.TeamOf(_p.Side).OnCourtPlayers())
+            {
+                if (mate == _p || mate.IsGoalkeeper || !mate.IsActive) continue;
+                Vec3 d = mate.Position - _p.Position;
+                float dist = d.LengthXZ;
+                if (dist < 1.2f || dist > 22f) continue;
+
+                // is the lane blocked by a defender?
+                float laneRisk = LaneRisk(_p.Position, mate.Position);
+                float mateValue = EvaluateShot(mate, out _, out _, out _);
+                float progress = (CourtGeometry.DistanceToGoalLine(_p.Position, AttackDir)
+                                  - CourtGeometry.DistanceToGoalLine(mate.Position, AttackDir));
+                float score = mateValue * 0.75f + progress * 0.035f + 0.15f - laneRisk * 0.5f;
+
+                // don't pass back to a teammate under more pressure than you
+                if (PressureOn(mate) < 0.8f) score += 0.08f;
+
+                if (score > valueAfter)
+                {
+                    valueAfter = score;
+                    best = mate;
+                }
+            }
+            return best;
+        }
+
+        private PassType ChoosePassType(Player from, Player to)
+        {
+            float dist = (to.Position - from.Position).LengthXZ;
+            float lane = LaneRisk(from.Position, to.Position);
+            if (lane > 0.55f && dist < 9f) return PassType.Bounce;
+            if (to.Role == PlayerRole.Pivot) return PassType.Side;
+            if (dist > 14f) return PassType.Lob;
+            return PassType.Shoulder;
+        }
+
+        // ------------------------------------------------------------------ off ball
+        private void OffBallAttack(float dt)
+        {
+            Vec3 target = _teamAI.AttackTarget(_p);
+
+            // the pivot sets a screen for the ball carrier
+            Player carrier = _m.Ball.Holder;
+            if (_p.Role == PlayerRole.Pivot && carrier != null && carrier != _p)
+            {
+                Player marker = _m.NearestOpponent(carrier);
+                if (marker != null)
+                {
+                    Vec3 between = Vec3.Lerp(carrier.Position, marker.Position, 0.45f);
+                    target = CourtGeometry.ClampToCourt(between, DefendDir, 0.6f);
+                }
+            }
+
+            // periodic cutting run for the wings
+            if (_runTimer <= 0f && !_hasRunTarget && _rng.Chance(0.02f))
+            {
+                _hasRunTarget = true;
+                _runTimer = _rng.Range(1.2f, 2.4f);
+                _runTarget = CourtGeometry.SixMetreLinePoint(AttackDir, _p.Position.Z * 0.55f);
+            }
+            if (_hasRunTarget)
+            {
+                _runTimer -= dt;
+                target = _runTarget;
+                if (_runTimer <= 0f) _hasRunTarget = false;
+            }
+
+            float dist = (target - _p.Position).LengthXZ;
+            MoveTowards(target, dist > 4f ? 1f : 0.65f, dist > 6f ? PlayerState.Run : PlayerState.Jog);
+        }
+
+        private void OffBallDefence(float dt)
+        {
+            Player carrier = _m.Ball.Holder;
+            Vec3 target = _teamAI.DefenceAnchor(_p);
+
+            // mark the nearest attacker in the zone
+            Player mark = _m.NearestOpponent(_p);
+            if (mark != null && mark != carrier && mark.Role != PlayerRole.Goalkeeper)
+            {
+                float markDist = (mark.Position - _p.Position).LengthXZ;
+                if (markDist < 6f && Math.Abs(mark.Position.Z) < 8.5f)
+                {
+                    Vec3 between = Vec3.Lerp(mark.Position, CourtGeometry.GoalCenter(DefendDir), 0.22f);
+                    target = Vec3.Lerp(target, between, 0.35f);
+                }
+            }
+
+            // block a shot that is on its way
+            if (carrier != null && carrier.Side != _p.Side)
+            {
+                float carrierDepth = CourtGeometry.DistanceToGoalLine(carrier.Position, DefendDir);
+                float myDepth = CourtGeometry.DistanceToGoalLine(_p.Position, DefendDir);
+                if (carrierDepth < 10.5f && myDepth < carrierDepth && Math.Abs(_p.Position.Z - carrier.Position.Z) < 1.6f)
+                    _p.State = PlayerState.Blocking;
+            }
+
+            // tackle the carrier when in range
+            if (carrier != null && carrier.Side != _p.Side && _tackleCooldown <= 0f && !_m.PossessionGraceActive)
+            {
+                float d = (carrier.Position - _p.Position).LengthXZ;
+                if (d < HandballSpec.Tuning.TackleRange && _rng.Chance(0.10f + 0.12f * _p.TackleAttr))
+                {
+                    _tackleCooldown = _rng.Range(3.5f, 6.5f);
+                    _m.Tackle(_p, carrier);
+                    return;
+                }
+            }
+
+            float dist = (target - _p.Position).LengthXZ;
+            MoveTowards(target, dist > 3f ? 0.9f : 0.55f, dist > 5f ? PlayerState.Run : PlayerState.Shuffle);
+        }
+
+        private void ChaseBall(float dt)
+        {
+            Vec3 target = new Vec3(_m.Ball.Position.X, 0f, _m.Ball.Position.Z);
+            float dist = (target - _p.Position).LengthXZ;
+            MoveTowards(target, 1f, PlayerState.Sprint);
+        }
+
+        // ------------------------------------------------------------------ helpers
+        private void MoveTowards(Vec3 target, float speed, PlayerState style)
+        {
+            Vec3 d = target - _p.Position;
+            float dist = d.LengthXZ;
+            if (dist < 0.25f)
+            {
+                _p.DesiredDirection = Vec3.Zero;
+                _p.DesiredSpeed = 0f;
+                if (_p.State != PlayerState.Blocking) _p.State = PlayerState.Idle;
+                return;
+            }
+            _p.State = style;
+            _p.DesiredDirection = d.Flat;
+            _p.DesiredSpeed = speed;
+        }
+
+        public float PressureOn(Player p)
+        {
+            float best = 99f;
+            foreach (var o in _m.TeamOf(_m.Other(p.Side)).OnCourtPlayers())
+            {
+                if (!o.IsActive || o.IsGoalkeeper) continue;
+                float d = (o.Position - p.Position).LengthXZ;
+                if (d < best) best = d;
+            }
+            return best;
+        }
+
+        private float LaneRisk(Vec3 from, Vec3 to)
+        {
+            float risk = 0f;
+            foreach (var o in _m.TeamOf(_m.Other(_p.Side)).OnCourtPlayers())
+            {
+                if (!o.IsActive || o.IsGoalkeeper) continue;
+                float dist = PointSegmentDistance(o.Position, from, to);
+                if (dist < 1.4f) risk += (1.4f - dist) / 1.4f;
+            }
+            return PlayerMotor.Clamp01(risk);
+        }
+
+        public static float PointSegmentDistance(Vec3 p, Vec3 a, Vec3 b)
+        {
+            Vec3 ab = new Vec3(b.X - a.X, 0f, b.Z - a.Z);
+            Vec3 ap = new Vec3(p.X - a.X, 0f, p.Z - a.Z);
+            float len2 = ab.SqrLength;
+            if (len2 < 1e-6f) return ap.LengthXZ;
+            float t = PlayerMotor.Clamp01(Vec3.Dot(ap, ab) / len2);
+            Vec3 proj = new Vec3(a.X + ab.X * t, 0f, a.Z + ab.Z * t);
+            return (p - proj).LengthXZ;
+        }
+
+        private bool IsNearestToLooseBall()
+        {
+            float mine = (_m.Ball.Position - _p.Position).LengthXZ;
+            foreach (var mate in _m.TeamOf(_p.Side).OnCourtPlayers())
+            {
+                if (mate == _p || !mate.IsActive) continue;
+                if ((_m.Ball.Position - mate.Position).LengthXZ < mine - 0.3f) return false;
+            }
+            return true;
+        }
+
+        // ------------------------------------------------------------------ keeper distribution
+        private void GoalkeeperDistribution()
+        {
+            // pick the most open team-mate, preferring the wings: a short pass into pressure
+            // is what turns a save into a shooting gallery at the other end
+            Player best = null;
+            float bestScore = -100f;
+            foreach (var mate in _m.TeamOf(_p.Side).OnCourtPlayers())
+            {
+                if (mate == _p || !mate.IsActive) continue;
+                float openness = 99f;
+                foreach (var opp in _m.TeamOf(_m.Other(_p.Side)).OnCourtPlayers())
+                {
+                    if (!opp.IsActive) continue;
+                    float d = (opp.Position - mate.Position).LengthXZ;
+                    if (d < openness) openness = d;
+                }
+                float laneRisk = 0f;
+                float depth = CourtGeometry.DistanceToGoalLine(mate.Position, _p.Side == Side.Home ? 1 : -1);
+                float score = Math.Min(openness, 12f) * 0.35f + depth * 0.02f - laneRisk;
+                if (mate.Role == PlayerRole.LeftWing || mate.Role == PlayerRole.RightWing) score += 0.6f;
+                if (mate.IsGoalkeeper) score -= 10f;
+                if (score > bestScore) { bestScore = score; best = mate; }
+            }
+            if (best != null) _m.Pass(_p, best, PassType.Shoulder);
+        }
+    }
+}

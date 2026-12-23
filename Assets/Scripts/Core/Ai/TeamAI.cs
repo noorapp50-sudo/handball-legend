@@ -1,0 +1,119 @@
+using System;
+using System.Collections.Generic;
+
+namespace Handball.Core
+{
+    /// <summary>
+    /// Team-level positioning. Encodes the 3-3 attacking formation and the 6-0 zone defence, plus the
+    /// ball-side shift and the press rule. Individual decisions live in PlayerBrain.
+    /// </summary>
+    public sealed class TeamAI
+    {
+        private readonly MatchEngine _m;
+        private readonly Team _team;
+        private readonly Rng _rng;
+
+        public TeamAI(MatchEngine engine, Team team, Rng rng)
+        {
+            _m = engine;
+            _team = team;
+            _rng = rng;
+        }
+
+        public int AttackDir => _team.AttackSide;    // +1 when attacking the goal at +X
+        public int DefendDir => _team.GoalSide;      // -1 when defending the goal at -X
+
+        // ------------------------------------------------------------------ attack shape
+        /// <summary>Formation anchor for a player in positional attack (3-3).</summary>
+        public Vec3 AttackAnchor(Player p)
+        {
+            float a = AttackDir;
+            float ballZ = _m.Ball.Position.Z;
+            float shift = PlayerMotor.Clamp(ballZ * 0.35f, -2.5f, 2.5f);
+            float z = 0f, depth = 10f;   // depth = metres from the attacking goal line
+
+            switch (p.Role)
+            {
+                case PlayerRole.CentreBack: depth = 11.0f; z = 0f; break;
+                case PlayerRole.LeftBack: depth = 10.0f; z = -6.2f; break;
+                case PlayerRole.RightBack: depth = 10.0f; z = 6.2f; break;
+                case PlayerRole.LeftWing: depth = 7.6f; z = -8.7f; break;
+                case PlayerRole.RightWing: depth = 7.6f; z = 8.7f; break;
+                case PlayerRole.Pivot: depth = 6.6f; z = 0f; break;
+                default: depth = 9f; break;
+            }
+
+            // wings stay wide, the pivot slides along the 6 m line, the backs shift with the ball
+            if (p.Role == PlayerRole.LeftWing || p.Role == PlayerRole.RightWing)
+                z += PlayerMotor.Clamp(ballZ * 0.12f, -1.2f, 1.2f);
+            else if (p.Role == PlayerRole.Pivot)
+                z += PlayerMotor.Clamp(ballZ * 0.55f, -2.2f, 2.2f);
+            else
+                z += shift;
+
+            if (p.Side == Side.Away) z = -z;
+
+            float x = a * (CourtGeometry.HalfL - depth);
+            var pos = new Vec3(x, 0f, z);
+            return CourtGeometry.ClampToCourt(pos, DefendDir, 0.5f);
+        }
+
+        // ------------------------------------------------------------------ defence shape
+        /// <summary>Zone slot for a player in a 6-0 defence, shifted towards the ball and pressing when close.</summary>
+        public Vec3 DefenceAnchor(Player p)
+        {
+            float z, depth;
+            switch (p.Role)
+            {
+                case PlayerRole.CentreBack: depth = 6.9f; z = -0.9f; break;
+                case PlayerRole.Pivot: depth = 6.9f; z = 0.9f; break;
+                case PlayerRole.LeftBack: depth = 7.2f; z = -3.4f; break;
+                case PlayerRole.RightBack: depth = 7.2f; z = 3.4f; break;
+                case PlayerRole.LeftWing: depth = 7.8f; z = -6.2f; break;
+                case PlayerRole.RightWing: depth = 7.8f; z = 6.2f; break;
+                default: depth = 7.2f; z = 0f; break;
+            }
+
+            Vec3 ball = _m.Ball.Position;
+            float ballZ = ball.Z;
+            float shift = PlayerMotor.Clamp(ballZ * 0.45f, -3.2f, 3.2f);
+            z += shift;
+
+            // press the ball carrier when he is inside the 9 m line and this defender is the closest
+            Player carrier = _m.Ball.Holder;
+            if (carrier != null && carrier.Side != _team.Side && p == _m.ClosestDefenderTo(carrier))
+            {
+                float carrierDepth = CourtGeometry.DistanceToGoalLine(carrier.Position, DefendDir);
+                if (carrierDepth < 9.5f)
+                {
+                    depth = Math.Min(carrierDepth - 0.4f, 9.6f);
+                    z = carrier.Position.Z;
+                }
+            }
+
+            float x = DefendDir * (CourtGeometry.HalfL - depth);
+            var pos = new Vec3(x, 0f, z);
+            return CourtGeometry.ClampToCourt(pos, DefendDir, 0.35f);
+        }
+
+        /// <summary>Where a player should be when the team is attacking in transition.</summary>
+        public Vec3 FastBreakLane(Player p)
+        {
+            float a = AttackDir;
+            float z = p.Role == PlayerRole.LeftWing ? -7.5f
+                    : p.Role == PlayerRole.RightWing ? 7.5f
+                    : p.Role == PlayerRole.Pivot ? 0f
+                    : p.Role == PlayerRole.CentreBack ? 0f
+                    : p.Role == PlayerRole.LeftBack ? -4f : 4f;
+            if (p.Side == Side.Away) z = -z;
+            return new Vec3(a * (CourtGeometry.HalfL - 5.5f), 0f, z);
+        }
+
+        /// <summary>Chosen attacking anchor: formation in set attack, lane in a fast break.</summary>
+        public Vec3 AttackTarget(Player p)
+        {
+            bool fastBreak = _m.IsFastBreak(_team.Side);
+            return fastBreak ? FastBreakLane(p) : AttackAnchor(p);
+        }
+    }
+}
