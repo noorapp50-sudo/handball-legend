@@ -36,6 +36,12 @@ namespace Handball.EditorTools
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7;
             PlayerSettings.colorSpace = ColorSpace.Gamma;
 
+            // Physics must survive the WebGL build. Unity strips engine modules that no scene object uses,
+            // and this game builds every collider at runtime, so BoxCollider and SphereCollider were being
+            // stripped: the console threw "Can't add component because class 'BoxCollider' doesn't exist!"
+            // and the ball, the players and the goal line had nothing to collide with.
+            PlayerSettings.stripEngineCode = false;
+
             // OpenGL ES 3 only on Android: Vulkan still misbehaves on a lot of mid-range phones, and this
             // game is all simple geometry, so the older API costs nothing
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
