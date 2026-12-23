@@ -152,7 +152,9 @@ namespace Handball.Unity
             if (_hudRoot != null) _hudRoot.SetActive(false);
             BuildResult(canvasGo.transform, font);
             BuildPause(canvasGo.transform, font);
-            BuildLowerThird(canvasGo.transform, font);
+            // inside the HUD root, so the menu hides it with the rest: parented to the canvas it kept
+            // drawing the 0 - 0 and 30:00 strip over the menu at boot
+            BuildLowerThird(hudRt.transform, font);
             BuildPlayerTag(canvasGo.transform, font);
         }
 
@@ -215,10 +217,12 @@ namespace Handball.Unity
             var accent = accentGo.AddComponent<Image>();
             accent.color = new Color(0.95f, 0.62f, 0.12f, 0.95f);
 
+            // MakeText pivots at the centre, so an offset of 28 put the left half of the box off screen and
+            // the abbreviations read as "...LE" and "ELTA"
             _ltHome = MakeText(root.transform, "LtHome", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(28f, 18f), new Vector2(200f, 40f), 28, TextAnchor.MiddleLeft, font, "NILE");
+                new Vector2(130f, 18f), new Vector2(200f, 40f), 28, TextAnchor.MiddleLeft, font, "NILE");
             _ltAway = MakeText(root.transform, "LtAway", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(28f, -22f), new Vector2(200f, 40f), 28, TextAnchor.MiddleLeft, font, "DELTA");
+                new Vector2(130f, -22f), new Vector2(200f, 40f), 28, TextAnchor.MiddleLeft, font, "DELTA");
             _ltScore = MakeText(root.transform, "LtScore", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
                 new Vector2(300f, 0f), new Vector2(220f, 80f), 54, TextAnchor.MiddleCenter, font, "0 - 0");
             _ltClock = MakeText(root.transform, "LtClock", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
