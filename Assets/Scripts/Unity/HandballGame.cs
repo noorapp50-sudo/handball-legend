@@ -17,6 +17,7 @@ namespace Handball.Unity
         private readonly Dictionary<Player, PlayerView> _views = new Dictionary<Player, PlayerView>();
         private readonly List<RefereeView> _refereeViews = new List<RefereeView>();
         private MatchAudio _audio;
+        private CrowdFx _crowd;
         private int _lastAudioEvent;
         // a player who has just been suspended or substituted walks to the bench instead of vanishing
         private readonly Dictionary<Player, float> _exitTimers = new Dictionary<Player, float>();
@@ -48,6 +49,7 @@ namespace Handball.Unity
             CreateRefereeViews();
             CreateBall();
             _audio = MatchAudio.Create(transform);
+            _crowd = CrowdFx.Create(transform);
             CreateCamera();
             HudView.Create(this);
         }
@@ -202,6 +204,23 @@ namespace Handball.Unity
             CreateRefereeViews();
         }
 
+        /// <summary>Gives the referee nearest the event the hand signal the rules call for.</summary>
+        private void SignalNearest(MatchEvent ev, float radius)
+        {
+            var sig = RefereeSignals.For(ev.Type, ev.Text, out float hold);
+            if (sig == HandSignal.None) return;
+
+            RefereeView nearest = null;
+            float bestD = radius;
+            foreach (var r in _refereeViews)
+            {
+                if (r == null || r.Model == null) continue;
+                float dd = (r.Model.Position - ev.Position).LengthXZ;
+                if (dd < bestD) { bestD = dd; nearest = r; }
+            }
+            if (nearest != null) nearest.Signal(sig, hold);
+        }
+
         /// <summary>Plays the whistle and the roar for the events that have just happened.</summary>
         private void UpdateAudio()
         {
@@ -216,6 +235,8 @@ namespace Handball.Unity
                 {
                     case MatchEventType.Goal:
                         _audio.Goal();
+                        if (_crowd != null) _crowd.Celebrate();
+                        SignalNearest(ev, 6f);
                         break;
                     case MatchEventType.Foul:
                     case MatchEventType.Suspension:
@@ -224,6 +245,16 @@ namespace Handball.Unity
                     case MatchEventType.Timeout:
                     case MatchEventType.SevenMetre:
                         _audio.Whistle();
+                        // the referee nearest the action raises his arm
+                        RefereeView nearest = null;
+                        float bestD = 99f;
+                        foreach (var r in _refereeViews)
+                        {
+                            if (r == null || r.Model == null) continue;
+                            float dd = (r.Model.Position - ev.Position).LengthXZ;
+                            if (dd < bestD) { bestD = dd; nearest = r; }
+                        }
+                        SignalNearest(ev, 18f);
                         break;
                     case MatchEventType.Block:
                     case MatchEventType.Rebound:
@@ -231,6 +262,13 @@ namespace Handball.Unity
                         break;
                     case MatchEventType.Shot:
                         _audio.CrowdSwell();
+                        break;
+                    case MatchEventType.Warning:
+                    case MatchEventType.PassivePlayWarning:
+                    case MatchEventType.ThrowIn:
+                    case MatchEventType.GoalKeeperThrow:
+                    case MatchEventType.ThrowOff:
+                        SignalNearest(ev, 22f);
                         break;
                     case MatchEventType.HalfTime:
                     case MatchEventType.FullTime:

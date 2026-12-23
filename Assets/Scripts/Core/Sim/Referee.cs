@@ -32,20 +32,32 @@ namespace Handball.Core
             if (engine.Referees == null) return;
             Vec3 ball = engine.Ball.Position;
 
+            // the pair works the diagonal: the court referee follows the attack a few metres behind the ball,
+            // the goal-line referee takes the defending goal line on the far side, which is the positioning a
+            // modern two-referee system uses so one of them always sees the goal area
+            int attackDir = engine.State.Possession == Side.Home ? 1 : -1;
+
             for (int i = 0; i < engine.Referees.Length; i++)
             {
                 Referee r = engine.Referees[i];
-                int dir = i == 0 ? 1 : -1;
 
-                // trail the attack: one referee behind the ball, the other on the far side of the court
-                Vec3 target = new Vec3(
-                    ball.X - dir * 3.5f,
-                    0f,
-                    ball.Z * 0.4f + (i == 0 ? -3.2f : 3.2f));
+                Vec3 target;
+                if (i == 0)
+                {
+                    // court referee: behind the ball, on the ball side, never inside the 6 m area
+                    float z = ball.Z * 0.55f - Math.Sign(ball.Z == 0f ? 1f : ball.Z) * 2.6f;
+                    target = new Vec3(ball.X - attackDir * 4.2f, 0f, z);
+                }
+                else
+                {
+                    // goal-line referee: on the goal line of the team that is defending, off to the far side
+                    float side = ball.Z >= 0f ? -1f : 1f;
+                    target = new Vec3(attackDir * (CourtGeometry.HalfL - 1.6f), 0f, side * 6.2f);
+                }
 
-                target = CourtGeometry.ClampToCourt(target, 0, 0.4f);
+                target = CourtGeometry.ClampToCourt(target, attackDir, 0.5f);
                 r.Target = target;
-                r.Move(dt, i == 0 ? 7.2f : 6.4f);
+                r.Move(dt, i == 0 ? 7.2f : 6.6f);
             }
         }
     }

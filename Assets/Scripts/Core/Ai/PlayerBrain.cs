@@ -197,11 +197,13 @@ namespace Handball.Core
             if (p.Role == PlayerRole.LeftWing || p.Role == PlayerRole.RightWing)
             {
                 bool wingZone = depth < 8.5f && zAbs > 5.5f;
-                value *= wingZone ? 1.20f : 0.75f;
+                value *= wingZone ? 1.38f : 0.72f;
             }
 
             // deep shots are low percentage: the backs should work the ball to 9-10 m first
-            if (depth > 10.5f) value *= 0.82f;
+            if (depth > 10.5f) value *= 0.78f;
+            if (depth > 9.0f && (p.Role == PlayerRole.LeftBack || p.Role == PlayerRole.RightBack || p.Role == PlayerRole.CentreBack))
+                value *= 0.93f;
 
             // the goalkeeper's position: shooting away from him is better
             Player gk = _m.GoalkeeperOf(_m.Other(p.Side));

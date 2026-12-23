@@ -1452,6 +1452,7 @@ namespace Handball.Core
             if (homeGoals == awayGoals) homeGoals++;   // never leave a knockout level
             Home.Score += homeGoals;
             Away.Score += awayGoals;
+            State.ShootoutSummary = $"{homeGoals}-{awayGoals}";
             State.Log(MatchEventType.Info, Side.Home, null,
                 $"7 m shoot-out {homeGoals}-{awayGoals}", Vec3.Zero);
         }

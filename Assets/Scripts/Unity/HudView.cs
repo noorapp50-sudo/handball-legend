@@ -20,6 +20,10 @@ namespace Handball.Unity
         private Text _statusText;
         private GameObject _lowerThird;
         private Text _ltHome, _ltAway, _ltScore, _ltClock;
+        private Text _playerTag;
+        private Image _staminaFill;
+        private GameObject _staminaBar;
+        private RectTransform _staminaFillRect;
         private GameObject _menuRoot;
         private GameObject _resultRoot;
         private GameObject _pauseRoot;
@@ -110,6 +114,39 @@ namespace Handball.Unity
             BuildResult(canvasGo.transform, font);
             BuildPause(canvasGo.transform, font);
             BuildLowerThird(canvasGo.transform, font);
+            BuildPlayerTag(canvasGo.transform, font);
+        }
+
+        /// <summary>Who you are controlling and how much he has left in the tank.</summary>
+        private void BuildPlayerTag(Transform parent, Font font)
+        {
+            _playerTag = MakeText(parent, "PlayerTag", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 96f), new Vector2(900f, 44f), 26, TextAnchor.MiddleCenter, font, "");
+            _playerTag.color = new Color(0.85f, 0.92f, 1f);
+
+            var barGo = new GameObject("StaminaBar");
+            barGo.transform.SetParent(parent, false);
+            var rt = barGo.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, 64f);
+            rt.sizeDelta = new Vector2(420f, 14f);
+            var bg = barGo.AddComponent<Image>();
+            bg.color = new Color(0.10f, 0.12f, 0.16f, 0.85f);
+
+            var fillGo = new GameObject("Fill");
+            fillGo.transform.SetParent(barGo.transform, false);
+            var frt = fillGo.AddComponent<RectTransform>();
+            frt.anchorMin = new Vector2(0f, 0f);
+            frt.anchorMax = new Vector2(1f, 1f);
+            frt.offsetMin = new Vector2(2f, 2f);
+            frt.offsetMax = new Vector2(-2f, -2f);
+            _staminaFillRect = frt;
+            _staminaFill = fillGo.AddComponent<Image>();
+            _staminaFill.color = new Color(0.35f, 0.80f, 0.45f, 0.95f);
+            barGo.SetActive(false);
+            _staminaBar = barGo;
         }
 
         /// <summary>The broadcast lower third: the strip a television director keeps on screen.</summary>
@@ -239,7 +276,9 @@ namespace Handball.Unity
 
             int h = _game.Engine.Home.Score, a = _game.Engine.Away.Score;
             _resultScore.text = h + " - " + a;
-            _resultLine.text = h == a ? "Draw" : (h > a ? _game.Engine.Home.Name + " win" : _game.Engine.Away.Name + " win");
+            string line = h == a ? "Draw" : (h > a ? _game.Engine.Home.Name + " win" : _game.Engine.Away.Name + " win");
+            if (!string.IsNullOrEmpty(s.ShootoutSummary)) line += "   ·   decided on 7 m throws " + s.ShootoutSummary;
+            _resultLine.text = line;
         }
 
         /// <summary>The opening menu: title, difficulty and start. Nothing simulates until Start.</summary>
@@ -460,6 +499,29 @@ namespace Handball.Unity
                 if (s.Possession == Side.Home && home.PassiveWarningActive) status += (status.Length > 0 ? "   ·   " : "") + "passive warning: " + home.Name;
                 if (s.Possession == Side.Away && away.PassiveWarningActive) status += (status.Length > 0 ? "   ·   " : "") + "passive warning: " + away.Name;
                 _statusText.text = status;
+            }
+
+            // who is under the player's control, and his remaining stamina
+            if (_playerTag != null)
+            {
+                var human = _game.Engine.HumanControlled;
+                bool show = human != null && _game.Engine.ControlMode != ControlMode.None;
+                if (show)
+                {
+                    int conv = human.Shots > 0 ? (int)(100f * human.Goals / human.Shots + 0.5f) : 0;
+                    _playerTag.text = "YOU: " + human.Name + "  #" + human.Number +
+                                      (human.Shots > 0 ? "   ·   shots " + human.Shots + "  goals " + human.Goals + "  (" + conv + "%)" : "");
+                }
+                else _playerTag.text = "";
+                if (_staminaBar != null && _staminaBar.activeSelf != show) _staminaBar.SetActive(show);
+                if (show && _staminaFill != null)
+                {
+                    float st = Mathf.Clamp01(human.Stamina);
+                    if (_staminaFillRect != null) _staminaFillRect.anchorMax = new Vector2(st, 1f);
+                    _staminaFill.color = st > 0.55f ? new Color(0.35f, 0.80f, 0.45f, 0.95f)
+                                      : st > 0.30f ? new Color(0.95f, 0.78f, 0.25f, 0.95f)
+                                                   : new Color(0.90f, 0.28f, 0.22f, 0.95f);
+                }
             }
 
             // the lower third only belongs on the broadcast camera

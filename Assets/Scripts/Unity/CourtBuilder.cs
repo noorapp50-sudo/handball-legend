@@ -10,6 +10,7 @@ namespace Handball.Unity
     public static class CourtBuilder
     {
         public static Transform Root;
+        public static readonly System.Collections.Generic.List<Transform> Crowd = new System.Collections.Generic.List<Transform>();
         public static Material FloorMat, AreaMat, LineMat, GoalMat, NetMat;
 
         private const float LineY = 0.012f;
@@ -336,8 +337,8 @@ namespace Handball.Unity
                         int hash = (s * 31 + tier * 17 + (side + 2) * 7) & 0x7fffffff;
                         Material m = crowdMats[hash % crowdMats.Length];
                         float h = 0.55f + 0.10f * ((hash >> 3) % 4);
-                        Box(root, new Vector3(x, y + h * 0.5f, side * (halfW + offset)),
-                            new Vector3(0.42f, h, 0.34f), m);
+                        Crowd.Add(Box(root, new Vector3(x, y + h * 0.5f, side * (halfW + offset)),
+                            new Vector3(0.42f, h, 0.34f), m));
                     }
 
                     // behind the goals
@@ -349,9 +350,67 @@ namespace Handball.Unity
                         int hash = (s * 23 + tier * 13 + (side + 2) * 5) & 0x7fffffff;
                         Material m = crowdMats[hash % crowdMats.Length];
                         float h = 0.55f + 0.10f * ((hash >> 3) % 4);
-                        Box(root, new Vector3(side * (halfL + offset), y + h * 0.5f, z),
-                            new Vector3(0.34f, h, 0.42f), m);
+                        Crowd.Add(Box(root, new Vector3(side * (halfL + offset), y + h * 0.5f, z),
+                            new Vector3(0.34f, h, 0.42f), m));
                     }
+                }
+            }
+
+            // ---- aisles through the stands, exit tunnels at the corners, banners and the media row
+            Material stairMat = Mat(new Color(0.16f, 0.17f, 0.20f));
+            Material tunnelMat = Mat(new Color(0.03f, 0.03f, 0.04f));
+            Material bannerA = Mat(new Color(0.12f, 0.30f, 0.62f));
+            Material bannerB = Mat(new Color(0.72f, 0.16f, 0.16f));
+            Material deskMat = Mat(new Color(0.18f, 0.19f, 0.22f));
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                // aisles every 8 m along the long stands
+                for (int k = -2; k <= 2; k++)
+                {
+                    float x = k * 8f;
+                    for (int tier = 0; tier < 9; tier++)
+                    {
+                        float offset = 3.5f + tier * 0.85f;
+                        float y = 0.3f + tier * 0.42f;
+                        Box(root, new Vector3(x, y + 0.18f, side * (halfW + offset)),
+                            new Vector3(1.1f, 0.36f, 0.85f), stairMat);
+                    }
+                }
+
+                // exit tunnels behind each goal end
+                for (int k = -1; k <= 1; k += 2)
+                {
+                    Box(root, new Vector3(side * (halfL + 12.5f), 1.4f, k * 6.5f),
+                        new Vector3(2.4f, 2.8f, 3.2f), tunnelMat);
+                }
+            }
+
+            // banners hanging under the roof
+            for (int k = -3; k <= 3; k++)
+            {
+                if (k == 0) continue;
+                Material b = (k % 2 == 0) ? bannerA : bannerB;
+                Box(root, new Vector3(k * 5.5f, 9.6f, -(halfW + 9.5f)), new Vector3(2.2f, 3.4f, 0.08f), b);
+                Box(root, new Vector3(k * 5.5f, 9.6f, halfW + 9.5f), new Vector3(2.2f, 3.4f, 0.08f), b);
+            }
+
+            // the media row: a long desk with seats on the far touchline
+            for (int k = -6; k <= 6; k++)
+            {
+                Box(root, new Vector3(k * 2.4f, 0.95f, halfW + 5.4f), new Vector3(2.2f, 0.10f, 0.7f), deskMat);
+                Box(root, new Vector3(k * 2.4f, 0.55f, halfW + 5.9f), new Vector3(0.55f, 0.85f, 0.45f), deskMat);
+            }
+
+            // ball kids at the four corners, standing by the barrier
+            Material kidKit = Mat(new Color(0.85f, 0.85f, 0.88f));
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    float kx = sx * (halfL + 2.6f), kz = sz * (halfW + 2.4f);
+                    Box(root, new Vector3(kx, 0.75f, kz), new Vector3(0.34f, 0.80f, 0.26f), kidKit);
+                    Box(root, new Vector3(kx, 1.30f, kz), new Vector3(0.20f, 0.22f, 0.20f), Mat(new Color(0.72f, 0.55f, 0.42f)));
                 }
             }
 
@@ -420,7 +479,7 @@ namespace Handball.Unity
             Box(root, new Vector3(2.4f, 7.2f, -(halfW + 11.85f)), new Vector3(3.6f, 2.6f, 0.06f), kitB);
         }
 
-        private static void Box(Transform parent, Vector3 pos, Vector3 size, Material mat)
+        private static Transform Box(Transform parent, Vector3 pos, Vector3 size, Material mat)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.transform.SetParent(parent, false);
@@ -428,6 +487,7 @@ namespace Handball.Unity
             go.transform.localScale = size;
             go.GetComponent<Renderer>().sharedMaterial = mat;
             Object.Destroy(go.GetComponent<Collider>());
+            return go.transform;
         }
 
         private static void Line(Vector3 a, Vector3 b, float width)
