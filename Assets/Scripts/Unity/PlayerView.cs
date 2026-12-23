@@ -38,12 +38,16 @@ namespace Handball.Unity
         private Transform _body;
         private Transform _bodyRoot;
 
+        /// <summary>The colour of this player's shirt, kept so the rigged body can be tinted to match.</summary>
+        public Color ShirtColor = Color.white;
+
         public static PlayerView Create(Player model, Transform parent, Color shirt, Color shorts)
         {
             var go = new GameObject("Player " + model.Number + " " + model.Role);
             go.transform.SetParent(parent, false);
             var view = go.AddComponent<PlayerView>();
             view.Model = model;
+            view.ShirtColor = shirt;
             view.Build(shirt, shorts);
             return view;
         }
@@ -374,6 +378,16 @@ namespace Handball.Unity
         /// </summary>
         public void AttachModel(GameObject template, float heightScale)
         {
+            AttachModel(template, heightScale, Color.white);
+        }
+
+        /// <summary>
+        /// Tints the clothing material towards the team colour. A Rocketbox body carries two materials:
+        /// skin and head on one, clothes on the other, so tinting only the clothes gives a team kit while
+        /// the face and the hands keep their real skin tone.
+        /// </summary>
+        public void AttachModel(GameObject template, float heightScale, Color kitColor)
+        {
             if (template == null || _rig != null) return;
             _body = Instantiate(template, transform).transform;
             _body.name = "Body";
@@ -387,9 +401,30 @@ namespace Handball.Unity
             // the blocky body is scaffolding now: keep its animation code running, hide its skin
             foreach (var r in GetComponentsInChildren<Renderer>(true))
                 if (!r.transform.IsChildOf(_body)) r.enabled = false;
+
+            if (kitColor.r < 0.999f || kitColor.g < 0.999f || kitColor.b < 0.999f) TintClothes(_body, kitColor);
         }
 
         public bool HasBody => _rig != null;
+
+        private static void TintClothes(Transform body, Color kitColor)
+        {
+            var tint = Color.Lerp(Color.white, kitColor, 0.62f);
+            tint.a = 1f;
+            foreach (var r in body.GetComponentsInChildren<Renderer>(true))
+            {
+                foreach (var m in r.sharedMaterials)
+                {
+                    if (m == null) continue;
+                    string n = m.name.ToLowerInvariant();
+                    if (n.Contains("body") || n.Contains("cloth") || n.Contains("shirt"))
+                    {
+                        m.color = tint;
+                        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", tint);
+                    }
+                }
+            }
+        }
 
         /// <summary>
         /// The same motion, expressed on a humanoid skeleton. Arms hang at 72 degrees from the T-pose

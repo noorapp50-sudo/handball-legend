@@ -172,7 +172,7 @@ namespace Handball.Unity
                 if (_models.Templates.TryGetValue(file, out GameObject template))
                 {
                     float scale = kv.Key.Height > 0.5f ? kv.Key.Height / 1.90f : 1f;
-                    kv.Value.AttachModel(template, scale);
+                    kv.Value.AttachModel(template, scale, kv.Value.ShirtColor);
                 }
                 i++;
             }
