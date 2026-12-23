@@ -184,6 +184,7 @@ namespace Handball.Core
         public void Tick()
         {
             if (State.Phase == MatchPhase.Finished || State.Phase == MatchPhase.HalfTime) return;
+            ClampEveryone();
 
             switch (State.Phase)
             {
@@ -213,6 +214,21 @@ namespace Handball.Core
             }
 
             TickInPlay(Dt);
+            ClampEveryone();
+        }
+
+        /// <summary>Nothing on the court may end a tick outside the lines, whatever a restart or a shove did.</summary>
+        private void ClampEveryone()
+        {
+            foreach (var t in new[] { Home, Away })
+            {
+                if (t == null) continue;
+                foreach (var p in t.Players)
+                {
+                    if (!p.OnCourt) continue;
+                    p.Position = CourtGeometry.ClampToCourt(p.Position, 0, 0.3f);
+                }
+            }
         }
 
         /// <summary>Keeps the controlled player in step with the chosen control mode.</summary>
@@ -1095,7 +1111,9 @@ namespace Handball.Core
             State.Restart.Clear();
             State.Restart.Type = RestartType.ThrowIn;
             State.Restart.Side = team;
-            State.Restart.Spot = new Vec3(spot.X, 0f, spot.Z);
+            // the ball leaves the court before a throw-in is given, so the spot must be pulled back onto
+            // the court or the taker ends up standing outside the touchline
+            State.Restart.Spot = CourtGeometry.ClampToCourt(new Vec3(spot.X, 0f, spot.Z), 0, 0.35f);
             State.Restart.DelayTimer = 1.6f;
             State.Phase = MatchPhase.ThrowIn;
             State.Possession = team;
@@ -1193,7 +1211,7 @@ namespace Handball.Core
             }
 
             State.Restart.Taker = taker;
-            taker.Position = State.Restart.Spot;
+            taker.Position = CourtGeometry.ClampToCourt(State.Restart.Spot, 0, 0.35f);
             taker.Velocity = Vec3.Zero;
             taker.IsDribbling = false;
             Ball.AttachTo(taker);
