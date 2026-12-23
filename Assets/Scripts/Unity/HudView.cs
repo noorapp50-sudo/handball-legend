@@ -147,6 +147,9 @@ namespace Handball.Unity
                 });
 
             BuildMenu(canvasGo.transform, font);
+            // the menu is what the game opens on, so the in-match HUD must start hidden
+            if (_menuRoot != null) _menuRoot.SetActive(true);
+            if (_hudRoot != null) _hudRoot.SetActive(false);
             BuildResult(canvasGo.transform, font);
             BuildPause(canvasGo.transform, font);
             BuildLowerThird(canvasGo.transform, font);

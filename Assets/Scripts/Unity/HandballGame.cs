@@ -114,7 +114,7 @@ namespace Handball.Unity
         {
             var sun = new GameObject("Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
-            sun.intensity = 1.15f;
+            sun.intensity = 1.75f;
             sun.color = new Color(1f, 0.97f, 0.92f);
             sun.transform.rotation = Quaternion.Euler(52f, 38f, 0f);
             sun.shadows = LightShadows.Soft;
@@ -124,7 +124,9 @@ namespace Handball.Unity
             QualitySettings.shadows = ShadowQuality.All;
             QualitySettings.shadowDistance = 55f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.42f, 0.45f, 0.5f);
+            RenderSettings.ambientLight = new Color(0.60f, 0.64f, 0.70f);
+            RenderSettings.ambientIntensity = 1.15f;
+            RenderSettings.reflectionIntensity = 0.35f;
         }
 
         private void CreatePlayerViews()
