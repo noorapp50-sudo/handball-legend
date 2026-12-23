@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -41,6 +42,10 @@ namespace Handball.EditorTools
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });
             PlayerSettings.Android.bundleVersionCode = 1;
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+
+            // the WebGL canvas must open at a sane size; the fill-to-window css is injected after the build
+            PlayerSettings.defaultWebScreenWidth = 1920;
+            PlayerSettings.defaultWebScreenHeight = 1080;
 
             EnsureScene();
             AssetDatabase.SaveAssets();
@@ -97,6 +102,65 @@ namespace Handball.EditorTools
             }
             Debug.Log("[Handball] Build succeeded: " + report.summary.outputPath);
             EditorApplication.Exit(0);
+        }
+
+        /// <summary>
+        /// The stock WebGL template hard-codes the canvas at 640x480, which letterboxes the game and clips the
+        /// edges of the menu on wide screens. After the build, make the canvas fill the browser window and keep
+        /// its aspect (object-fit: contain) so nothing is cropped at any window shape.
+        /// </summary>
+        public class WebGLViewportFix : IPostprocessBuildWithReport
+        {
+            public int callbackOrder { get { return 0; } }
+
+            private const string Style =
+                "<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0a0c11}" +
+                "canvas{width:100vw!important;height:100vh!important;max-width:none!important;object-fit:contain;display:block}" +
+                "#unity-canvas{width:100vw!important;height:100vh!important;max-width:none!important}</style>";
+
+            private const string Script =
+                "<script>window.addEventListener('load',function(){var c=document.querySelector('canvas');" +
+                "if(c){c.style.width='100vw';c.style.height='100vh';c.style.maxWidth='none';c.style.objectFit='contain';}" +
+                "window.dispatchEvent(new Event('resize'));setTimeout(function(){window.dispatchEvent(new Event('resize'));},1500);});</script>";
+
+            public void OnPostprocessBuild(BuildReport report)
+            {
+                if (report.summary.platform != BuildTarget.WebGL) return;
+                string dir = report.summary.outputPath;
+                if (!Directory.Exists(dir)) { Debug.LogWarning("[Handball] webgl output missing: " + dir); return; }
+
+                string index = Path.Combine(dir, "index.html");
+                if (File.Exists(index))
+                {
+                    string html = File.ReadAllText(index);
+                    if (!html.Contains("width:100vw"))
+                    {
+                        int at = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+                        if (at < 0) at = html.IndexOf("<body", StringComparison.OrdinalIgnoreCase);
+                        if (at < 0) html = Style + Script + html;
+                        else html = html.Insert(at, Style);
+                        int bodyEnd = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+                        if (bodyEnd >= 0) html = html.Insert(bodyEnd, Script);
+                        else html = html + Script;
+                        File.WriteAllText(index, html);
+                        Debug.Log("[Handball] webgl viewport css injected into " + index);
+                    }
+                }
+                else
+                {
+                    Debug.LogWarning("[Handball] no index.html in " + dir);
+                }
+
+                // the template may also size the canvas from its own stylesheet
+                foreach (string css in new[] { Path.Combine(dir, "style.css"), Path.Combine(dir, "TemplateData", "style.css") })
+                {
+                    if (!File.Exists(css)) continue;
+                    string body = File.ReadAllText(css);
+                    if (body.Contains("width:100vw")) continue;
+                    File.AppendAllText(css, "\nhtml,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden}\ncanvas{width:100vw!important;height:100vh!important;object-fit:contain}\n");
+                    Debug.Log("[Handball] webgl viewport css appended to " + css);
+                }
+            }
         }
 
         /// <summary>CLI entry point for CI: -executeMethod Handball.EditorTools.HandballBuild.CliBuildAndroid</summary>

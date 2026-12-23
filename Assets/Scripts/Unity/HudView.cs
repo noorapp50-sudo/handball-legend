@@ -376,81 +376,79 @@ namespace Handball.Unity
             }
 
             MakeText(panelGo.transform, "Title", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 300f), new Vector2(1400f, 140f), 96, TextAnchor.MiddleCenter, font, "HANDBALL LEGEND");
+                new Vector2(0f, 430f), new Vector2(1400f, 120f), 92, TextAnchor.MiddleCenter, font, "HANDBALL LEGEND");
             MakeText(panelGo.transform, "Sub", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 205f), new Vector2(1200f, 60f), 34, TextAnchor.MiddleCenter, font,
-                "IHF rules · 3 control modes · 5 cameras");
+                new Vector2(0f, 345f), new Vector2(1200f, 50f), 32, TextAnchor.MiddleCenter, font,
+                "IHF rules - 3 control modes - 5 cameras");
 
             MakeText(panelGo.transform, "DiffLabel", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 110f), new Vector2(900f, 50f), 32, TextAnchor.MiddleCenter, font, "DIFFICULTY");
-
-            MakeButton(panelGo.transform, "EASY", new Vector2(0.5f, 0.5f), new Vector2(-320f, 20f), new Vector2(260f, 90f), font,
+                new Vector2(0f, 280f), new Vector2(900f, 40f), 28, TextAnchor.MiddleCenter, font, "DIFFICULTY");
+            MakeButton(panelGo.transform, "EASY", new Vector2(0.5f, 0.5f), new Vector2(-320f, 210f), new Vector2(260f, 80f), font,
                 new Color(0.18f, 0.45f, 0.30f), () => SelectDifficulty(Difficulty.Easy));
-            MakeButton(panelGo.transform, "NORMAL", new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(260f, 90f), font,
+            MakeButton(panelGo.transform, "NORMAL", new Vector2(0.5f, 0.5f), new Vector2(0f, 210f), new Vector2(260f, 80f), font,
                 new Color(0.20f, 0.40f, 0.65f), () => SelectDifficulty(Difficulty.Normal));
-            MakeButton(panelGo.transform, "HARD", new Vector2(0.5f, 0.5f), new Vector2(320f, 20f), new Vector2(260f, 90f), font,
+            MakeButton(panelGo.transform, "HARD", new Vector2(0.5f, 0.5f), new Vector2(320f, 210f), new Vector2(260f, 80f), font,
                 new Color(0.60f, 0.25f, 0.20f), () => SelectDifficulty(Difficulty.Hard));
 
             MakeText(panelGo.transform, "CtrlLabel", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -60f), new Vector2(900f, 40f), 26, TextAnchor.MiddleCenter, font, "CONTROL");
-
-            MakeButton(panelGo.transform, "WHOLE TEAM", new Vector2(0.5f, 0.5f), new Vector2(-330f, -120f), new Vector2(300f, 78f), font,
+                new Vector2(0f, 145f), new Vector2(900f, 36f), 24, TextAnchor.MiddleCenter, font, "CONTROL");
+            MakeButton(panelGo.transform, "WHOLE TEAM", new Vector2(0.5f, 0.5f), new Vector2(-330f, 80f), new Vector2(300f, 74f), font,
                 new Color(0.18f, 0.42f, 0.62f), () => SelectControl(ControlMode.Team));
-            MakeButton(panelGo.transform, "ONE PLAYER", new Vector2(0.5f, 0.5f), new Vector2(0f, -120f), new Vector2(300f, 78f), font,
+            MakeButton(panelGo.transform, "ONE PLAYER", new Vector2(0.5f, 0.5f), new Vector2(0f, 80f), new Vector2(300f, 74f), font,
                 new Color(0.24f, 0.50f, 0.36f), () => SelectControl(ControlMode.Player));
-            MakeButton(panelGo.transform, "GOALKEEPER", new Vector2(0.5f, 0.5f), new Vector2(330f, -120f), new Vector2(300f, 78f), font,
+            MakeButton(panelGo.transform, "GOALKEEPER", new Vector2(0.5f, 0.5f), new Vector2(330f, 80f), new Vector2(300f, 74f), font,
                 new Color(0.55f, 0.40f, 0.16f), () => SelectControl(ControlMode.Goalkeeper));
-
             _controlLabel = MakeText(panelGo.transform, "CtrlNow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -180f), new Vector2(900f, 40f), 24, TextAnchor.MiddleCenter, font, "you control: whole team");
+                new Vector2(0f, 28f), new Vector2(900f, 34f), 22, TextAnchor.MiddleCenter, font, "you control: whole team");
             _controlLabel.color = new Color(0.72f, 0.82f, 0.94f);
 
             MakeText(panelGo.transform, "DefLabel", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -238f), new Vector2(900f, 40f), 26, TextAnchor.MiddleCenter, font, "DEFENCE");
-            MakeButton(panelGo.transform, "6-0", new Vector2(0.5f, 0.5f), new Vector2(-330f, -292f), new Vector2(280f, 62f), font,
-                new Color(0.20f, 0.40f, 0.62f), () => SelectDefence(DefenceSystem.SixZero));
-            MakeButton(panelGo.transform, "5-1", new Vector2(0.5f, 0.5f), new Vector2(0f, -292f), new Vector2(280f, 62f), font,
-                new Color(0.24f, 0.46f, 0.50f), () => SelectDefence(DefenceSystem.FiveOne));
-            MakeButton(panelGo.transform, "3-2-1", new Vector2(0.5f, 0.5f), new Vector2(330f, -292f), new Vector2(280f, 62f), font,
-                new Color(0.30f, 0.40f, 0.58f), () => SelectDefence(DefenceSystem.ThreeTwoOne));
+                new Vector2(0f, -25f), new Vector2(900f, 36f), 24, TextAnchor.MiddleCenter, font, "DEFENCE");
             _defenceNow = MakeText(panelGo.transform, "DefNow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(560f, -238f), new Vector2(220f, 40f), 26, TextAnchor.MiddleCenter, font, "6-0");
+                new Vector2(560f, -25f), new Vector2(200f, 34f), 24, TextAnchor.MiddleCenter, font, "6-0");
             _defenceNow.color = new Color(0.82f, 0.92f, 1f);
+            MakeButton(panelGo.transform, "6-0", new Vector2(0.5f, 0.5f), new Vector2(-330f, -88f), new Vector2(280f, 60f), font,
+                new Color(0.20f, 0.40f, 0.62f), () => SelectDefence(DefenceSystem.SixZero));
+            MakeButton(panelGo.transform, "5-1", new Vector2(0.5f, 0.5f), new Vector2(0f, -88f), new Vector2(280f, 60f), font,
+                new Color(0.24f, 0.46f, 0.50f), () => SelectDefence(DefenceSystem.FiveOne));
+            MakeButton(panelGo.transform, "3-2-1", new Vector2(0.5f, 0.5f), new Vector2(330f, -88f), new Vector2(280f, 60f), font,
+                new Color(0.30f, 0.40f, 0.58f), () => SelectDefence(DefenceSystem.ThreeTwoOne));
 
             MakeText(panelGo.transform, "AttLabel", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(-380f, -350f), new Vector2(300f, 40f), 26, TextAnchor.MiddleCenter, font, "ATTACK");
-            MakeButton(panelGo.transform, "3-3", new Vector2(0.5f, 0.5f), new Vector2(-120f, -350f), new Vector2(200f, 62f), font,
+                new Vector2(-470f, -155f), new Vector2(180f, 36f), 24, TextAnchor.MiddleCenter, font, "ATTACK");
+            MakeButton(panelGo.transform, "3-3", new Vector2(0.5f, 0.5f), new Vector2(-170f, -155f), new Vector2(200f, 60f), font,
                 new Color(0.26f, 0.42f, 0.34f), () => SelectAttack(AttackSystem.ThreeThree));
-            MakeButton(panelGo.transform, "2-4", new Vector2(0.5f, 0.5f), new Vector2(100f, -350f), new Vector2(200f, 62f), font,
+            MakeButton(panelGo.transform, "2-4", new Vector2(0.5f, 0.5f), new Vector2(70f, -155f), new Vector2(200f, 60f), font,
                 new Color(0.34f, 0.42f, 0.30f), () => SelectAttack(AttackSystem.TwoFour));
             _attackNow = MakeText(panelGo.transform, "AttNow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(330f, -350f), new Vector2(200f, 40f), 26, TextAnchor.MiddleCenter, font, "3-3");
+                new Vector2(300f, -155f), new Vector2(160f, 34f), 24, TextAnchor.MiddleCenter, font, "3-3");
             _attackNow.color = new Color(0.86f, 1f, 0.90f);
 
             MakeText(panelGo.transform, "CamLabel", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(-520f, -410f), new Vector2(240f, 40f), 26, TextAnchor.MiddleCenter, font, "CAMERA");
-            MakeButton(panelGo.transform, "TV", new Vector2(0.5f, 0.5f), new Vector2(-300f, -410f), new Vector2(170f, 62f), font,
+                new Vector2(-560f, -220f), new Vector2(200f, 36f), 24, TextAnchor.MiddleCenter, font, "CAMERA");
+            MakeButton(panelGo.transform, "TV", new Vector2(0.5f, 0.5f), new Vector2(-360f, -220f), new Vector2(170f, 58f), font,
                 new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(0));
-            MakeButton(panelGo.transform, "SIDE", new Vector2(0.5f, 0.5f), new Vector2(-120f, -410f), new Vector2(170f, 62f), font,
+            MakeButton(panelGo.transform, "SIDE", new Vector2(0.5f, 0.5f), new Vector2(-180f, -220f), new Vector2(170f, 58f), font,
                 new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(1));
-            MakeButton(panelGo.transform, "GOAL", new Vector2(0.5f, 0.5f), new Vector2(60f, -410f), new Vector2(170f, 62f), font,
+            MakeButton(panelGo.transform, "GOAL", new Vector2(0.5f, 0.5f), new Vector2(0f, -220f), new Vector2(170f, 58f), font,
                 new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(2));
-            MakeButton(panelGo.transform, "SKY", new Vector2(0.5f, 0.5f), new Vector2(240f, -410f), new Vector2(170f, 62f), font,
+            MakeButton(panelGo.transform, "SKY", new Vector2(0.5f, 0.5f), new Vector2(180f, -220f), new Vector2(170f, 58f), font,
                 new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(3));
-            MakeButton(panelGo.transform, "PLAYER", new Vector2(0.5f, 0.5f), new Vector2(420f, -410f), new Vector2(170f, 62f), font,
+            MakeButton(panelGo.transform, "PLAYER", new Vector2(0.5f, 0.5f), new Vector2(360f, -220f), new Vector2(170f, 58f), font,
                 new Color(0.26f, 0.30f, 0.44f), () => SelectCamera(4));
             _cameraNow = MakeText(panelGo.transform, "CamNow", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(600f, -410f), new Vector2(200f, 40f), 26, TextAnchor.MiddleCenter, font, "TV");
+                new Vector2(570f, -220f), new Vector2(140f, 34f), 24, TextAnchor.MiddleCenter, font, "TV");
             _cameraNow.color = new Color(0.86f, 0.90f, 1f);
 
-            MakeButton(panelGo.transform, "START MATCH", new Vector2(0.5f, 0.5f), new Vector2(0f, -490f), new Vector2(520f, 96f), font,
+            MakeButton(panelGo.transform, "START MATCH", new Vector2(0.5f, 0.5f), new Vector2(0f, -320f), new Vector2(520f, 92f), font,
                 new Color(0.85f, 0.55f, 0.10f), () => StartFromMenu());
 
+            // the two help lines sit under the button, never on it
             MakeText(panelGo.transform, "HowTo", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 150f), new Vector2(1500f, 40f), 24, TextAnchor.MiddleCenter, font,
-                "stick = move · PASS · SHOOT (hold to load) · TACKLE · AI switches who you control · CAM switches camera");
+                new Vector2(0f, 110f), new Vector2(1500f, 36f), 22, TextAnchor.MiddleCenter, font,
+                "stick = move - PASS - SHOOT (hold to load) - TACKLE - AI switches who you control - CAM switches camera");
             MakeText(panelGo.transform, "HowTo2", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 110f), new Vector2(1500f, 40f), 22, TextAnchor.MiddleCenter, font,
+                new Vector2(0f, 68f), new Vector2(1500f, 34f), 20, TextAnchor.MiddleCenter, font,
                 "keyboard: WASD move, E pass, Space shoot, Q tackle, C camera, Tab control mode");
         }
 
