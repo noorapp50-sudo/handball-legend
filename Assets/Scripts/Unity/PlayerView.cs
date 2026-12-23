@@ -630,12 +630,13 @@ namespace Handball.Unity
             if (_cockCache > 0.01f)
             {
                 float c = _cockCache;
-                // The wind-up: the elbow lifted out to shoulder height and slightly behind, the forearm
-                // folded up so the hand sits beside the head, the off arm across the chest for balance.
-                // A pitch of 140 pointed the arm straight up behind him, which is what read wrong.
-                _rig.Pose(Biped.UpperArmR, Mathf.Lerp(-armSwingCache * 0.5f - 6f, -45f, c), 0f,
-                    Mathf.Lerp(down, 88f, c));
-                _rig.Pose(Biped.ForearmR, Mathf.Lerp(-elbow, -95f, c), 0f, 0f);
+                // The wind-up: the elbow is driven back behind the shoulder line and the forearm trails
+                // behind the head, so the hand sits above and slightly behind the ear while the chest
+                // turns away from the target. 140 put the arm straight up behind him; 115 keeps the
+                // elbow back and brings the hand down to ear height.
+                _rig.Pose(Biped.UpperArmR, Mathf.Lerp(-armSwingCache * 0.5f - 6f, 115f, c), 0f,
+                    Mathf.Lerp(down, 30f, c));
+                _rig.Pose(Biped.ForearmR, Mathf.Lerp(-elbow, -100f, c), 0f, 0f);
                 _rig.Pose(Biped.UpperArmL, Mathf.Lerp(armSwingCache * 0.55f - 6f, 45f, c), 0f,
                     Mathf.Lerp(-down, -50f, c));
                 _rig.Pose(Biped.ForearmL, Mathf.Lerp(-elbow, -70f, c), 0f, 0f);
