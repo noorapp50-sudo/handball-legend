@@ -171,6 +171,27 @@ namespace Handball.Unity
                 new Vector3(0.12f, 0.20f, 0.12f), sock);
             _footR = Part(_shinR, PrimitiveType.Cube, "FootR", new Vector3(0f, -0.42f, 0.05f),
                 new Vector3(0.11f, 0.08f, 0.26f), shoe);
+
+            // kit detail that reads at television distance: knee pads, sock bands, wristbands, a sleeve cuff
+            // and a captain's armband on one player of each side
+            Material pad = Mat(Color.Lerp(shortsColor, Color.black, 0.35f));
+            Material band = Mat(Color.Lerp(shirtColor, Color.white, 0.65f));
+            Material tape = Mat(new Color(0.92f, 0.92f, 0.90f));
+
+            Part(_shinL, PrimitiveType.Cube, "KneePadL", new Vector3(0f, 0.06f, 0.02f), new Vector3(0.145f, 0.10f, 0.13f), pad);
+            Part(_shinR, PrimitiveType.Cube, "KneePadR", new Vector3(0f, 0.06f, 0.02f), new Vector3(0.145f, 0.10f, 0.13f), pad);
+            Part(_shinL, PrimitiveType.Cube, "SockBandL", new Vector3(0f, -0.10f, 0.01f), new Vector3(0.135f, 0.045f, 0.135f), band);
+            Part(_shinR, PrimitiveType.Cube, "SockBandR", new Vector3(0f, -0.10f, 0.01f), new Vector3(0.135f, 0.045f, 0.135f), band);
+            Part(_forearmL, PrimitiveType.Cube, "WristL", new Vector3(0f, -0.20f, 0f), new Vector3(0.105f, 0.045f, 0.105f), tape);
+            Part(_forearmR, PrimitiveType.Cube, "WristR", new Vector3(0f, -0.20f, 0f), new Vector3(0.105f, 0.045f, 0.105f), tape);
+            Part(_upperArmL, PrimitiveType.Cube, "SleeveL", new Vector3(0f, -0.02f, 0f), new Vector3(0.125f, 0.09f, 0.125f), shirt);
+            Part(_upperArmR, PrimitiveType.Cube, "SleeveR", new Vector3(0f, -0.02f, 0f), new Vector3(0.125f, 0.09f, 0.125f), shirt);
+
+            if (Model != null && Model.Number % 10 == 1)
+            {
+                Material armband = Mat(new Color(0.95f, 0.80f, 0.15f));
+                Part(_upperArmL, PrimitiveType.Cube, "Armband", new Vector3(0f, 0.02f, 0f), new Vector3(0.13f, 0.055f, 0.13f), armband);
+            }
         }
 
         /// <summary>Called every frame after the simulation step.</summary>

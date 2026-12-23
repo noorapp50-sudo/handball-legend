@@ -61,6 +61,7 @@ namespace Handball.Core
         public int Saves;
         public int Turnovers;
         public int FoulsCommitted;
+        public float LastFoulClock = -99f;
         public float DistanceCovered;
         public int Passes;
 

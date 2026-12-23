@@ -3,6 +3,7 @@ using System.IO;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Handball.EditorTools
 {
@@ -33,6 +34,12 @@ namespace Handball.EditorTools
             PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7;
             PlayerSettings.colorSpace = ColorSpace.Gamma;
+
+            // OpenGL ES 3 only on Android: Vulkan still misbehaves on a lot of mid-range phones, and this
+            // game is all simple geometry, so the older API costs nothing
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3 });
+            PlayerSettings.Android.bundleVersionCode = 1;
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
 
             EnsureScene();

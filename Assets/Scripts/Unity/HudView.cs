@@ -17,6 +17,8 @@ namespace Handball.Unity
         private Text _modeLabel;
         private Button _modeButton;
         private Text _cameraLabel;
+        private Text _defenceLabel;
+        private Text _attackLabel;
         private Text _statusText;
         private GameObject _lowerThird;
         private Text _ltHome, _ltAway, _ltScore, _ltClock;
@@ -29,6 +31,7 @@ namespace Handball.Unity
         private GameObject _pauseRoot;
         private Text _resultScore;
         private Text _resultLine;
+        private Text _resultStats;
         private Difficulty _selected = Difficulty.Normal;
         private ControlMode _selectedControl = ControlMode.Team;
         private Text _controlLabel;
@@ -105,10 +108,28 @@ namespace Handball.Unity
             _cameraLabel = MakeText(canvasGo.transform, "CameraLabel", new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(160f, -235f), new Vector2(260f, 50f), 26, TextAnchor.MiddleCenter, font, "BROADCAST");
             _cameraLabel.color = new Color(0.80f, 0.86f, 0.95f);
+            MakeButton(canvasGo.transform, "T/O", new Vector2(1f, 1f), new Vector2(-190f, -170f), new Vector2(110f, 70f), font,
+                new Color(0.45f, 0.30f, 0.20f), () => _game.CallTimeout());
+            MakeButton(canvasGo.transform, "DEF", new Vector2(1f, 1f), new Vector2(-70f, -260f), new Vector2(110f, 70f), font,
+                new Color(0.30f, 0.32f, 0.42f), () => { _game.CycleDefence(); RefreshDefenceLabel(); });
+            _defenceLabel = MakeText(canvasGo.transform, "DefenceLabel", new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-70f, -315f), new Vector2(160f, 40f), 24, TextAnchor.MiddleCenter, font, "6-0");
+            _defenceLabel.color = new Color(0.82f, 0.88f, 0.98f);
+            MakeButton(canvasGo.transform, "ATT", new Vector2(1f, 1f), new Vector2(-190f, -260f), new Vector2(110f, 70f), font,
+                new Color(0.26f, 0.42f, 0.34f), () => { _game.CycleAttack(); RefreshAttackLabel(); });
+            _attackLabel = MakeText(canvasGo.transform, "AttackLabel", new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-190f, -315f), new Vector2(160f, 40f), 24, TextAnchor.MiddleCenter, font, "3-3");
+            _attackLabel.color = new Color(0.82f, 0.98f, 0.88f);
             MakeButton(canvasGo.transform, "II", new Vector2(1f, 1f), new Vector2(-70f, -170f), new Vector2(90f, 70f), font,
                 new Color(0.22f, 0.24f, 0.30f), () => TogglePause());
             _modeButton = MakeButton(canvasGo.transform, "AI", new Vector2(0f, 1f), new Vector2(160f, -70f), new Vector2(260f, 90f), font,
-                new Color(0.20f, 0.60f, 0.35f), () => { _game.CycleControlMode(); RefreshModeLabel(); });
+                new Color(0.20f, 0.60f, 0.35f), () =>
+                {
+                    // in single-player mode the button switches player; otherwise it changes the mode
+                    if (_game.Engine != null && _game.Engine.ControlMode == ControlMode.Player) _game.SwitchControlledPlayer();
+                    else _game.CycleControlMode();
+                    RefreshModeLabel();
+                });
 
             BuildMenu(canvasGo.transform, font);
             BuildResult(canvasGo.transform, font);
@@ -245,6 +266,9 @@ namespace Handball.Unity
             _resultLine = MakeText(panelGo.transform, "ResultLine", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
                 new Vector2(0f, -20f), new Vector2(1000f, 60f), 36, TextAnchor.MiddleCenter, font, "");
 
+            _resultStats = MakeText(panelGo.transform, "ResultStats", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, -95f), new Vector2(1000f, 90f), 26, TextAnchor.MiddleCenter, font, "");
+
             MakeButton(panelGo.transform, "REMATCH", new Vector2(0.5f, 0.5f), new Vector2(-170f, -160f), new Vector2(300f, 100f), font,
                 new Color(0.85f, 0.55f, 0.10f), () => { _game.RestartMatch(); HideResult(); });
             MakeButton(panelGo.transform, "MENU", new Vector2(0.5f, 0.5f), new Vector2(170f, -160f), new Vector2(300f, 100f), font,
@@ -279,6 +303,27 @@ namespace Handball.Unity
             string line = h == a ? "Draw" : (h > a ? _game.Engine.Home.Name + " win" : _game.Engine.Away.Name + " win");
             if (!string.IsNullOrEmpty(s.ShootoutSummary)) line += "   ·   decided on 7 m throws " + s.ShootoutSummary;
             _resultLine.text = line;
+
+            // the numbers a coach looks at first
+            var home = _game.Engine.Home;
+            var away = _game.Engine.Away;
+            int homeConv = home.Shots > 0 ? (int)(100f * home.Goals / home.Shots + 0.5f) : 0;
+            int awayConv = away.Shots > 0 ? (int)(100f * away.Goals / away.Shots + 0.5f) : 0;
+            float total = home.TotalPossession + away.TotalPossession;
+            int homePoss = total > 0.01f ? (int)(100f * home.TotalPossession / total + 0.5f) : 50;
+
+            Player homeTop = null, awayTop = null;
+            foreach (var p in home.Players) if (homeTop == null || p.Goals > homeTop.Goals) homeTop = p;
+            foreach (var p in away.Players) if (awayTop == null || p.Goals > awayTop.Goals) awayTop = p;
+
+            _resultStats.text =
+                home.Name + ":  shots " + home.Shots + " (" + homeConv + "%)  ·  saves " + home.Saves +
+                "  ·  suspensions " + home.Suspensions + "  ·  fast breaks " + home.FastBreakGoals +
+                "  ·  top scorer " + (homeTop != null && homeTop.Goals > 0 ? homeTop.Name + " " + homeTop.Goals : "-") + "\n" +
+                away.Name + ":  shots " + away.Shots + " (" + awayConv + "%)  ·  saves " + away.Saves +
+                "  ·  suspensions " + away.Suspensions + "  ·  fast breaks " + away.FastBreakGoals +
+                "  ·  top scorer " + (awayTop != null && awayTop.Goals > 0 ? awayTop.Name + " " + awayTop.Goals : "-") + "\n" +
+                "possession " + homePoss + "% - " + (100 - homePoss) + "%";
         }
 
         /// <summary>The opening menu: title, difficulty and start. Nothing simulates until Start.</summary>
@@ -449,6 +494,16 @@ namespace Handball.Unity
         public void RefreshModeLabelPublic()
         {
             RefreshModeLabel();
+        }
+
+        private void RefreshAttackLabel()
+        {
+            if (_attackLabel != null && _game != null) _attackLabel.text = _game.AttackLabel;
+        }
+
+        private void RefreshDefenceLabel()
+        {
+            if (_defenceLabel != null && _game != null) _defenceLabel.text = _game.DefenceLabel;
         }
 
         private void RefreshCameraLabel()

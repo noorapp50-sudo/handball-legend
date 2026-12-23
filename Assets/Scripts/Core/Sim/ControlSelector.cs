@@ -28,6 +28,20 @@ namespace Handball.Core
 
                 case ControlMode.Player:
                     if (fixedPlayer != null && fixedPlayer.OnCourt && fixedPlayer.IsActive) return fixedPlayer;
+
+                    // the chosen player is suspended or substituted: hand control to his replacement, the
+                    // nearest active player with the same role, so the human keeps a player he recognises
+                    if (fixedPlayer != null)
+                    {
+                        Player sameRole = null; float best = float.MaxValue;
+                        foreach (var p in team.OnCourtPlayers())
+                        {
+                            if (!p.IsActive || p.IsGoalkeeper || p.Role != fixedPlayer.Role) continue;
+                            float d = (p.Position - fixedPlayer.Position).LengthXZ;
+                            if (d < best) { best = d; sameRole = p; }
+                        }
+                        if (sameRole != null) return sameRole;
+                    }
                     return team.ByRole(PlayerRole.CentreBack) ?? team.Goalkeeper();
 
                 case ControlMode.Team:

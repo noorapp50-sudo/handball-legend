@@ -82,6 +82,19 @@ namespace Handball.Core
             // depth off the line: further out for long shots, closer for close-range play
             float dist = toBall.LengthXZ;
             float depth = PlayerMotor.Clamp(0.55f + dist * 0.045f, 0.55f, 1.35f);
+
+            // a shooter close in with the ball: step out and take the angle away instead of sitting on the line
+            Player holder = _m.Ball.Holder;
+            if (holder != null && holder.Side != _gk.Side)
+            {
+                float shotDist = CourtGeometry.DistanceToGoalLine(holder.Position, DefendDir);
+                if (shotDist < 9f)
+                {
+                    float urgency = PlayerMotor.Clamp01((9f - shotDist) / 5f);
+                    depth += 0.75f * urgency * (0.7f + 0.3f * _gk.ReactionAttr);
+                }
+            }
+            depth = PlayerMotor.Clamp(depth, 0.55f, 2.1f);
             Vec3 pos = goal + dir * depth;
             pos = new Vec3(pos.X, 0f, PlayerMotor.Clamp(pos.Z, -2.2f, 2.2f));
             return pos;

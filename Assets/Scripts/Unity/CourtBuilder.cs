@@ -328,8 +328,8 @@ namespace Handball.Unity
                     float y = 0.3f + tier * tierRise + 0.30f;
                     float width = 2f + tier * 2f * tierDepth;
 
-                    // long sides
-                    int seats = 26;
+                    // long sides: fewer spectators on a phone, where every cube costs fill rate
+                    int seats = Application.isMobilePlatform ? 16 : 26;
                     for (int s = 0; s < seats; s++)
                     {
                         if ((s * 7 + tier * 3 + side) % 11 == 0) continue;   // empty seats
@@ -342,7 +342,7 @@ namespace Handball.Unity
                     }
 
                     // behind the goals
-                    int endSeats = 11;
+                    int endSeats = Application.isMobilePlatform ? 7 : 11;
                     for (int s = 0; s < endSeats; s++)
                     {
                         if ((s * 5 + tier) % 9 == 0) continue;

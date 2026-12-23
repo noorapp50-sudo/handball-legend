@@ -22,6 +22,9 @@ namespace Handball.Core
         public float PassiveClock;
         public int PassesInPossession;
         public float PossessionTime;
+        public float TotalPossession;   // whole-match possession, for the full-time statistics
+        public DefenceSystem Defence = DefenceSystem.SixZero;
+        public AttackSystem Attack = AttackSystem.ThreeThree;
         public bool EmptyGoal;          // goalkeeper pulled for a seventh court player
         public Player EmptyGoalExtra;   // the court player who came on for him
         public Player PulledKeeper;     // the keeper waiting on the bench

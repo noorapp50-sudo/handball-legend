@@ -229,11 +229,13 @@ namespace Handball.Core
         private void TickInPlay(float dt)
         {
             UpdateControlledPlayer();
+            UpdatePendingFoul(dt);
             State.MatchClock += dt;
             State.ClockSeconds -= dt;
 
             Team attacking = TeamOf(State.Possession);
             attacking.PossessionTime += dt;
+            attacking.TotalPossession += dt;
             TeamOf(Other(State.Possession)).PossessionTime = 0f;
             Rules.UpdatePassivePlay(attacking, dt);
             Rules.UpdatePassivePlay(TeamOf(Other(State.Possession)), dt);
@@ -604,6 +606,19 @@ namespace Handball.Core
 
             if (_fastBreakTimer > 0f && _fastBreakSide == scoringSide) team.FastBreakGoals++;
 
+            // the scorer and his nearest team-mates throw their arms up for the goal phase
+            if (scorer != null && scorer.Side == scoringSide) scorer.State = PlayerState.Celebrating;
+            int celebrating = 0;
+            foreach (var mate in team.OnCourtPlayers())
+            {
+                if (mate == scorer || mate.IsGoalkeeper || celebrating >= 2) continue;
+                if (scorer != null && (mate.Position - scorer.Position).LengthXZ < 8f)
+                {
+                    mate.State = PlayerState.Celebrating;
+                    celebrating++;
+                }
+            }
+
             Ball.AttachTo(null);
             Ball.State = BallState.Dead;
             State.Phase = MatchPhase.GoalScored;
@@ -613,15 +628,25 @@ namespace Handball.Core
         }
 
         // ------------------------------------------------------------------ actions
-        public void Shoot(Player p, ShotType type, float aimZ, float aimY)
+        /// <summary>Probabilities for one shot, before any randomness. Pure and testable.</summary>
+        public struct ShotProbabilities
         {
-            if (Ball.Holder != p) return;
-            _shotCooldown[(int)p.Side] = 8.0f;
+            public float Goal, Save, Block, Miss;
+            public Player Blocker;
+            public float BlockQuality;
+        }
 
+        /// <summary>
+        /// Scores a shot: distance, angle, pressure, skill and shot type set the quality, the
+        /// defenders in the lane can block it, and the goalkeeper's ability and how far off his line
+        /// he stands decide how much of the rest he takes away.
+        /// </summary>
+        public ShotProbabilities ScoreShot(Player p, ShotType type)
+        {
+            var probs = new ShotProbabilities();
             int dir = p.Side == Side.Home ? 1 : -1;
             Player gk = GoalkeeperOf(Other(p.Side));
 
-            // ---- calibrated shot quality: the outcome is decided here, the flight only shows it
             float depth = CourtGeometry.DistanceToGoalLine(p.Position, dir);
             float zAbs = Math.Abs(p.Position.Z);
             float nearest = 99f;
@@ -637,8 +662,6 @@ namespace Handball.Core
                 float lane = PlayerBrain.PointSegmentDistance(d.Position, p.Position, goalCentre);
                 if (!inFront || lane > 2.4f) continue;
 
-                // how much of the shooting lane does this defender actually cover? Arms up, close to the
-                // shooter and square in the lane is a real block; a defender two metres away covers nothing.
                 float reach = 0.55f + 0.45f * d.JumpAttr;
                 float laneQ = PlayerMotor.Clamp01(1f - lane / 2.4f);
                 float gapQ = PlayerMotor.Clamp01(1f - (dist - 0.6f) / 5.5f);
@@ -664,8 +687,40 @@ namespace Handball.Core
             float pMiss = 0.10f;
             float pGoal = PlayerMotor.Clamp(0.10f + 0.66f * quality, 0.05f, 0.82f);
             float pSave = Math.Max(0.16f, 1f - pGoal - pBlock - pMiss);
+
+            // the goalkeeper: ability, plus the angle he takes away by standing off his line on a close shot
+            float gkFactor = 1f;
+            if (gk != null)
+            {
+                float gkSkill = 0.65f * gk.ReactionAttr + 0.35f * gk.Accuracy;
+                float offLine = CourtGeometry.DistanceToGoalLine(gk.Position, dir);
+                float closeRange = PlayerMotor.Clamp01((9f - depth) / 5f);
+                float angleTaken = closeRange * 0.22f * PlayerMotor.Clamp01(offLine / 1.8f);
+                gkFactor = 0.70f + 0.60f * gkSkill + angleTaken;
+            }
+            pSave *= gkFactor;
+
             float total = pGoal + pSave + pBlock + pMiss;
-            pGoal /= total; pSave /= total; pBlock /= total;
+            probs.Goal = pGoal / total;
+            probs.Save = pSave / total;
+            probs.Block = pBlock / total;
+            probs.Miss = pMiss / total;
+            probs.Blocker = blockerCandidate;
+            probs.BlockQuality = bestBlockQ;
+            return probs;
+        }
+
+        public void Shoot(Player p, ShotType type, float aimZ, float aimY)
+        {
+            if (Ball.Holder != p) return;
+            _shotCooldown[(int)p.Side] = 8.0f;
+
+            int dir = p.Side == Side.Home ? 1 : -1;
+            Player gk = GoalkeeperOf(Other(p.Side));
+            var sp = ScoreShot(p, type);
+            Player blockerCandidate = sp.Blocker;
+            float bestBlockQ = sp.BlockQuality;
+            float pBlock = sp.Block, pMiss = sp.Miss, pSave = sp.Save, pGoal = sp.Goal;
 
             float roll = Rng.NextFloat();
             ShotOutcome outcome;
@@ -838,7 +893,15 @@ namespace Handball.Core
                 return;
             }
 
-            // foul
+            CommitFoul(defender, carrier);
+        }
+
+        /// <summary>
+        /// A foul by the defender on the carrier: free throw, the punishment ladder, and a seven-metre
+        /// throw when a clear chance was taken away. The referee may hold the whistle instead (advantage).
+        /// </summary>
+        public void CommitFoul(Player defender, Player carrier)
+        {
             int dir = carrier.Side == Side.Home ? 1 : -1;
             float depth = CourtGeometry.DistanceToGoalLine(carrier.Position, dir);
             // a clear chance is not "anywhere inside 9.5 m": it is a carrier with a real path to goal,
@@ -858,8 +921,20 @@ namespace Handball.Core
                 }
             }
             defender.FoulsCommitted++;
-            State.Log(MatchEventType.Foul, defender.Side, defender, "foul", defender.Position);
+            defender.LastFoulClock = State.MatchClock;
 
+            // Rule 13:1 / 17:3 — the referee delays the whistle when the foul does not stop the attack.
+            // A foul far from goal on a carrier who keeps the ball is played on; the punishment is applied
+            // at the next stoppage. A clear chance is never played on: that is a seven-metre throw.
+            if (!clearChance && depth > 11.0f && Ball.Holder == carrier && !carrier.IsSuspended
+                && !_pendingFoul.Active && Rng.Chance(0.3f))
+            {
+                _pendingFoul.Begin(defender, carrier, carrier.Position, carrier.Side, 2.2f);
+                State.Log(MatchEventType.Foul, defender.Side, defender, "foul, advantage played", defender.Position);
+                return;
+            }
+
+            State.Log(MatchEventType.Foul, defender.Side, defender, "foul", defender.Position);
             AwardFreeThrow(carrier.Side, carrier.Position, "foul", defender);
             Discipline.Apply(defender, FoulType.Holding, clearChance);
             if (clearChance) SetupSevenMetre(carrier.Side);
@@ -878,6 +953,61 @@ namespace Handball.Core
             Ball.AttachTo(null);
             Ball.State = BallState.Dead;
             AwardFreeThrow(Other(offender.Side), offender.Position, reason, offender);
+        }
+
+        /// <summary>A foul the referee has seen but held the whistle on.</summary>
+        public sealed class PendingFoul
+        {
+            public bool Active;
+            public Player Offender;
+            public Player Carrier;
+            public Vec3 Spot;
+            public Side Side;
+            public float Timer;
+
+            public void Begin(Player offender, Player carrier, Vec3 spot, Side side, float timer)
+            {
+                Active = true; Offender = offender; Carrier = carrier; Spot = spot; Side = side; Timer = timer;
+            }
+
+            public void Clear()
+            {
+                Active = false; Offender = null; Carrier = null; Timer = 0f;
+            }
+        }
+
+        private readonly PendingFoul _pendingFoul = new PendingFoul();
+
+        /// <summary>True while the referee is letting a fouled attack run.</summary>
+        public bool AdvantageActive => _pendingFoul.Active;
+
+        /// <summary>
+        /// The delayed whistle: if the fouled team keeps the ball the attack stands and the punishment is
+        /// served at the next stoppage; if they lose it, play comes back for the free throw.
+        /// </summary>
+        private void UpdatePendingFoul(float dt)
+        {
+            if (!_pendingFoul.Active) return;
+            _pendingFoul.Timer -= dt;
+
+            bool attackingTeamHasBall = Ball.Holder != null && Ball.Holder.Side == _pendingFoul.Side;
+            bool stillPlaying = State.Phase == MatchPhase.InPlay;
+
+            if (!stillPlaying || !attackingTeamHasBall || _pendingFoul.Timer <= 0f)
+            {
+                var offender = _pendingFoul.Offender;
+                var side = _pendingFoul.Side;
+                Vec3 spot = _pendingFoul.Spot;
+                bool lostIt = !attackingTeamHasBall && stillPlaying;
+                _pendingFoul.Clear();
+
+                if (offender != null)
+                {
+                    Discipline.Apply(offender, FoulType.Holding, false);
+                    if (lostIt && State.Phase == MatchPhase.InPlay)
+                        AwardFreeThrow(side, spot, "foul after advantage", offender);
+                }
+            }
         }
 
         public void OnPlayerSuspended(Player p)
@@ -937,6 +1067,23 @@ namespace Handball.Core
             Ball.State = BallState.Dead;
             Ball.Position = spot;
             _restartExecuted = false;
+
+            // Rule 14:1 - every other player must stand at least 3 m behind the 7 m line, so everyone
+            // except the taker and the defending goalkeeper clears the free-throw line
+            float keepOut = CourtGeometry.HalfL - (HandballSpec.FreeThrowLineDepth + 1.0f);
+            foreach (var p in TeamOf(Other(team)).OnCourtPlayers())
+            {
+                if (p.IsGoalkeeper) continue;
+                p.Position = CourtGeometry.ClampToCourt(new Vec3(attackDir * keepOut, 0f, p.Position.Z), attackDir, 0.6f);
+            }
+            foreach (var p in TeamOf(team).OnCourtPlayers())
+            {
+                if (p.IsGoalkeeper) continue;
+                float depth = CourtGeometry.DistanceToGoalLine(p.Position, attackDir);
+                if (depth < HandballSpec.FreeThrowLineDepth + 1.0f)
+                    p.Position = CourtGeometry.ClampToCourt(new Vec3(attackDir * keepOut, 0f, p.Position.Z), attackDir, 0.6f);
+            }
+
             State.Log(MatchEventType.SevenMetre, team, null, "7-metre throw", spot);
         }
 
@@ -1279,6 +1426,21 @@ namespace Handball.Core
         }
 
         /// <summary>Rule 2:10 - a team may take three one-minute time-outs per match, never in overtime.</summary>
+        /// <summary>A time-out called by the person at the screen, under the same limits as the AI's (rule 2:10).</summary>
+        public bool CallTeamTimeout(Side side)
+        {
+            if (State.Overtime || State.Phase != MatchPhase.InPlay) return false;
+            Team team = TeamOf(side);
+            if (team.TimeoutsLeft <= 0 || team.TimeoutsThisHalf >= 2) return false;
+
+            team.TimeoutsLeft--;
+            team.TimeoutsThisHalf++;
+            State.Phase = MatchPhase.TeamTimeout;
+            _phaseTimer = 60f;
+            State.Log(MatchEventType.Timeout, side, null, "team time-out", Vec3.Zero);
+            return true;
+        }
+
         private void ConsiderTeamTimeout()
         {
             if (State.Overtime || State.Phase != MatchPhase.InPlay) return;

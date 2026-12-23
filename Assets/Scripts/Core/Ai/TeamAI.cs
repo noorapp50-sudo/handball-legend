@@ -32,11 +32,14 @@ namespace Handball.Core
             float shift = PlayerMotor.Clamp(ballZ * 0.35f, -2.5f, 2.5f);
             float z = 0f, depth = 10f;   // depth = metres from the attacking goal line
 
+            bool twoFour = _team.Attack == AttackSystem.TwoFour;
+
             switch (p.Role)
             {
-                case PlayerRole.CentreBack: depth = 11.0f; z = 0f; break;
-                case PlayerRole.LeftBack: depth = 10.0f; z = -6.2f; break;
-                case PlayerRole.RightBack: depth = 10.0f; z = 6.2f; break;
+                case PlayerRole.CentreBack: depth = twoFour ? 10.6f : 11.0f; z = 0f; break;
+                // in 2-4 the two backs drop onto the line beside the pivot, leaving the centre back alone high
+                case PlayerRole.LeftBack: depth = twoFour ? 8.4f : 10.0f; z = twoFour ? -3.4f : -6.2f; break;
+                case PlayerRole.RightBack: depth = twoFour ? 8.4f : 10.0f; z = twoFour ? 3.4f : 6.2f; break;
                 case PlayerRole.LeftWing: depth = 7.6f; z = -8.7f; break;
                 case PlayerRole.RightWing: depth = 7.6f; z = 8.7f; break;
                 case PlayerRole.Pivot: depth = 6.6f; z = 0f; break;
@@ -63,6 +66,45 @@ namespace Handball.Core
         public Vec3 DefenceAnchor(Player p)
         {
             float z, depth;
+            if (_team.Defence == DefenceSystem.FiveOne)
+            {
+                // five on a line, one out front pressing the playmaker
+                if (p.Role == PlayerRole.CentreBack)
+                {
+                    Vec3 ballPos = _m.Ball.Position;
+                    Vec3 spot = new Vec3(DefendDir * (CourtGeometry.HalfL - 9.6f), 0f,
+                        PlayerMotor.Clamp(ballPos.Z * 0.5f, -4f, 4f));
+                    return CourtGeometry.ClampToCourt(spot, DefendDir, 0.4f);
+                }
+                switch (p.Role)
+                {
+                    case PlayerRole.Pivot: depth = 7.6f; z = -1.2f; break;
+                    case PlayerRole.LeftBack: depth = 7.4f; z = -3.6f; break;
+                    case PlayerRole.RightBack: depth = 7.4f; z = 3.6f; break;
+                    case PlayerRole.LeftWing: depth = 8.0f; z = -6.4f; break;
+                    case PlayerRole.RightWing: depth = 8.0f; z = 6.4f; break;
+                    default: depth = 7.6f; z = 0f; break;
+                }
+                float shift5 = PlayerMotor.Clamp(_m.Ball.Position.Z * 0.40f, -3.0f, 3.0f);
+                return CourtGeometry.ClampToCourt(new Vec3(DefendDir * (CourtGeometry.HalfL - depth), 0f, z + shift5), DefendDir, 0.35f);
+            }
+
+            if (_team.Defence == DefenceSystem.ThreeTwoOne)
+            {
+                switch (p.Role)
+                {
+                    case PlayerRole.CentreBack: depth = 10.2f; z = 0f; break;
+                    case PlayerRole.LeftBack: depth = 8.6f; z = -3.0f; break;
+                    case PlayerRole.RightBack: depth = 8.6f; z = 3.0f; break;
+                    case PlayerRole.Pivot: depth = 6.6f; z = 0f; break;
+                    case PlayerRole.LeftWing: depth = 6.6f; z = -4.2f; break;
+                    case PlayerRole.RightWing: depth = 6.6f; z = 4.2f; break;
+                    default: depth = 7.6f; z = 0f; break;
+                }
+                float shift3 = PlayerMotor.Clamp(_m.Ball.Position.Z * 0.35f, -2.6f, 2.6f);
+                return CourtGeometry.ClampToCourt(new Vec3(DefendDir * (CourtGeometry.HalfL - depth), 0f, z + shift3), DefendDir, 0.35f);
+            }
+
             switch (p.Role)
             {
                 case PlayerRole.CentreBack: depth = 6.9f; z = -0.9f; break;

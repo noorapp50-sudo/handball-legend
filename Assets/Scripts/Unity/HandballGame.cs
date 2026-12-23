@@ -40,6 +40,7 @@ namespace Handball.Unity
             Instance = this;
             Application.targetFrameRate = 60;
             QualitySettings.vSyncCount = 0;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;   // a match should not dim the phone
 
             CourtBuilder.Build();
             SetupLighting();
@@ -412,6 +413,17 @@ namespace Handball.Unity
             if (goalScored)
             {
                 _lastEventCount = events;
+
+                // a goal gets the goal-line camera straight away, the way a broadcast does
+                var evs = Engine.State.Events;
+                bool goal = evs.Count > 0 && evs[evs.Count - 1].Type == MatchEventType.Goal;
+                if (goal && Engine.State.Phase == MatchPhase.GoalScored)
+                {
+                    _currentShot = 2;
+                    _shotTimer = 2.4f;
+                    cut = true;
+                    return _currentShot;
+                }
                 if (_shotTimer > 1.2f) _shotTimer = 0.9f;   // react to the goal without cutting on every event
             }
 
@@ -435,6 +447,66 @@ namespace Handball.Unity
 
         // ------------------------------------------------------------------ HUD hooks
         /// <summary>Cycles AI -> whole team -> one player -> goalkeeper.</summary>
+        /// <summary>Hands control to the next court player (single-player mode), skipping the goalkeeper.</summary>
+        public void SwitchControlledPlayer()
+        {
+            if (Engine == null || Engine.HumanTeam == null) return;
+            var players = new List<Player>();
+            foreach (var p in Engine.HumanTeam.OnCourtPlayers())
+                if (p.IsActive && !p.IsGoalkeeper) players.Add(p);
+            if (players.Count == 0) return;
+
+            int current = Engine.FixedControlled != null ? players.IndexOf(Engine.FixedControlled) : -1;
+            Engine.FixedControlled = players[(current + 1 + players.Count) % players.Count];
+        }
+
+        /// <summary>Cycles the attacking shape of the human team: 3-3 or 2-4.</summary>
+        public void CycleAttack()
+        {
+            if (Engine == null) return;
+            var team = Engine.HumanTeam ?? Engine.Home;
+            team.Attack = team.Attack == AttackSystem.ThreeThree ? AttackSystem.TwoFour : AttackSystem.ThreeThree;
+        }
+
+        public string AttackLabel
+        {
+            get
+            {
+                if (Engine == null) return "3-3";
+                var team = Engine.HumanTeam ?? Engine.Home;
+                return team.Attack == AttackSystem.ThreeThree ? "3-3" : "2-4";
+            }
+        }
+
+        /// <summary>Asks for a time-out for the human team, if the rules still allow one.</summary>
+        public void CallTimeout()
+        {
+            if (Engine == null) return;
+            var side = Engine.HumanTeam != null ? Engine.HumanTeam.Side : Side.Home;
+            Engine.CallTeamTimeout(side);
+        }
+
+        /// <summary>Cycles the defensive system of the human team: 6-0, 5-1, 3-2-1.</summary>
+        public void CycleDefence()
+        {
+            if (Engine == null) return;
+            var team = Engine.HumanTeam ?? Engine.Home;
+            team.Defence = team.Defence == DefenceSystem.SixZero ? DefenceSystem.FiveOne
+                         : team.Defence == DefenceSystem.FiveOne ? DefenceSystem.ThreeTwoOne
+                         : DefenceSystem.SixZero;
+        }
+
+        public string DefenceLabel
+        {
+            get
+            {
+                if (Engine == null) return "6-0";
+                var team = Engine.HumanTeam ?? Engine.Home;
+                return team.Defence == DefenceSystem.SixZero ? "6-0"
+                     : team.Defence == DefenceSystem.FiveOne ? "5-1" : "3-2-1";
+            }
+        }
+
         public void CycleControlMode()
         {
             ControlMode next;

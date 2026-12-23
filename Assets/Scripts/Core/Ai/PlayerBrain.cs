@@ -390,7 +390,9 @@ namespace Handball.Core
             if (carrier != null && carrier.Side != _p.Side && !_m.PossessionGraceActive)
             {
                 float d = (carrier.Position - _p.Position).LengthXZ;
-                if (d < HandballSpec.Tuning.TackleRange)
+                // a defender who has just fouled is beaten for a moment: no second bite at the same carrier
+                if (d < HandballSpec.Tuning.TackleRange
+                    && _m.State.MatchClock - _p.LastFoulClock > 1.6f)
                 {
                     _pressure += dt;
                     if (_pressure > 1.2f && _tackleCooldown <= 0f)
