@@ -214,8 +214,16 @@ namespace Handball.Core.Assets
             }
             JsonValue textures = root["textures"];
             if (textures != null)
+            {
                 for (int i = 0; i < textures.Count; i++)
-                    model.Textures.Add(new GlbTexture { Source = textures[i]?["source"]?.AsInt(-1) ?? -1 });
+                {
+                    // EXT_texture_webp keeps the image index inside the extension, not in "source"
+                    int src = textures[i]?["source"]?.AsInt(-1) ?? -1;
+                    if (src < 0) src = textures[i]?["extensions"]?["EXT_texture_webp"]?["source"]?.AsInt(-1) ?? -1;
+                    if (src < 0) src = textures[i]?["extensions"]?["KHR_texture_basisu"]?["source"]?.AsInt(-1) ?? -1;
+                    model.Textures.Add(new GlbTexture { Source = src });
+                }
+            }
 
             // --- materials ---
             JsonValue materials = root["materials"];

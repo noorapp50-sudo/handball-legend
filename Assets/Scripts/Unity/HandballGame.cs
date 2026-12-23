@@ -117,6 +117,12 @@ namespace Handball.Unity
             sun.intensity = 1.15f;
             sun.color = new Color(1f, 0.97f, 0.92f);
             sun.transform.rotation = Quaternion.Euler(52f, 38f, 0f);
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.72f;
+            sun.shadowBias = 0.02f;
+            sun.shadowNormalBias = 0.25f;
+            QualitySettings.shadows = ShadowQuality.All;
+            QualitySettings.shadowDistance = 55f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.42f, 0.45f, 0.5f);
         }

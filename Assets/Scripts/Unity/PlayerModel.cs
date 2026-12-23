@@ -59,6 +59,8 @@ namespace Handball.Unity
                         if (tex.LoadImage(model.Images[src].Data))
                         {
                             tex.name = mat.name + "_albedo";
+                            tex.wrapMode = TextureWrapMode.Clamp;
+                            tex.filterMode = FilterMode.Bilinear;
                             if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
                             if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
                             mat.mainTexture = tex;
@@ -117,6 +119,8 @@ namespace Handball.Unity
                         smr.bones = bones;
                         smr.rootBone = bones[0];
                         smr.sharedMaterials = new[] { mat };
+                        smr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                        smr.receiveShadows = true;
                         if (bindPoses != null) mesh.bindposes = bindPoses;
                         UnityEngine.Object.Destroy(mr);
                     }
