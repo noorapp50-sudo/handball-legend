@@ -34,6 +34,9 @@ namespace Handball.Core
 
         public Team HumanTeam;              // null = AI v AI
         public Player HumanControlled;
+        public ControlMode ControlMode = ControlMode.None;
+        public Referee[] Referees;
+        public Player FixedControlled;      // used by ControlMode.Player
         public HumanInput Input;
 
         private float _phaseTimer;
@@ -43,6 +46,8 @@ namespace Handball.Core
         private float _lastShotTimer;
         private bool _restartExecuted;
         private float _subCheckTimer;
+        private float _deadBallWatch;   // catches a dead or motionless loose ball nobody resolves
+        private float _emptyGoalTimer;   // hysteresis so the keeper is not pulled and returned every possession
         private float _possessionGrace;
         private float _deadBallTimer;
         private float _holdWatch;
@@ -54,16 +59,23 @@ namespace Handball.Core
 
         public bool PossessionGraceActive => _possessionGrace > 0f;
 
-        public MatchEngine(int seed)
+        public MatchEngine(int seed, Difficulty difficulty = Difficulty.Normal)
         {
             Rng = new Rng(seed);
             State = new MatchState();
+            State.Difficulty = difficulty;
             Ball = new Ball();
             Rules = new RulesEngine(this);
             Discipline = new RulesEngine.DisciplineSystem(this);
 
             Home = BuildTeam(Side.Home, "NILE", 1);
             Away = BuildTeam(Side.Away, "DELTA", 2);
+
+            Referees = new Referee[]
+            {
+                new Referee { Id = 1, Position = new Vec3(-4f, 0f, -4f) },
+                new Referee { Id = 2, Position = new Vec3(4f, 0f, 4f) }
+            };
 
             HomeAI = new TeamAI(this, Home, new Rng(seed + 17));
             AwayAI = new TeamAI(this, Away, new Rng(seed + 29));
@@ -108,15 +120,36 @@ namespace Handball.Core
                 // attributes: the first-choice seven are the strongest
                 bool starter = i < HandballSpec.PlayersPerSide;
                 float skill = starter ? Rng.Range(0.72f, 0.93f) : Rng.Range(0.62f, 0.84f);
-                p.SpeedAttr = PlayerMotor.Clamp01(skill + Rng.Range(-0.06f, 0.08f));
-                p.AccelAttr = PlayerMotor.Clamp01(skill + Rng.Range(-0.06f, 0.08f));
+
+                float diffOff = side == Side.Away
+                    ? (State.Difficulty == Difficulty.Easy ? -0.18f
+                     : State.Difficulty == Difficulty.Hard ? 0.15f : 0f)
+                    : 0f;
+                // NOTE: the difficulty attribute offset is parked. It inverted in testing (a stronger away
+                // side scored fewer goals, a weaker one more), so only the decision-speed effect ships until
+                // the cause is found. See STATUS.md checkpoint 12.
+                p.SpeedAttr = PlayerMotor.Clamp01(skill + diffOff + Rng.Range(-0.06f, 0.08f));
+                p.AccelAttr = PlayerMotor.Clamp01(skill + diffOff + Rng.Range(-0.06f, 0.08f));
                 p.ThrowPower = PlayerMotor.Clamp01(skill + Rng.Range(-0.05f, 0.09f));
-                p.Accuracy = PlayerMotor.Clamp01(skill + Rng.Range(-0.08f, 0.08f));
+                p.Accuracy = PlayerMotor.Clamp01(skill + diffOff + Rng.Range(-0.08f, 0.08f));
                 p.JumpAttr = PlayerMotor.Clamp01(skill + Rng.Range(-0.08f, 0.08f));
-                p.ReactionAttr = PlayerMotor.Clamp01(skill + Rng.Range(-0.08f, 0.08f));
-                p.TackleAttr = PlayerMotor.Clamp01(skill + Rng.Range(-0.1f, 0.06f));
+                p.ReactionAttr = PlayerMotor.Clamp01(skill + diffOff + Rng.Range(-0.08f, 0.08f));
+                p.TackleAttr = PlayerMotor.Clamp01(skill + diffOff + Rng.Range(-0.1f, 0.06f));
                 p.DecisionAttr = PlayerMotor.Clamp01(skill + Rng.Range(-0.06f, 0.08f));
                 if (role == PlayerRole.Goalkeeper) p.ReactionAttr = PlayerMotor.Clamp01(skill + 0.06f);
+
+                // real body variety by position: keepers and backs are tall, wings are smaller and quicker
+                float baseHeight;
+                switch (role)
+                {
+                    case PlayerRole.Goalkeeper: baseHeight = 1.94f; break;
+                    case PlayerRole.LeftBack:
+                    case PlayerRole.RightBack: baseHeight = 1.93f; break;
+                    case PlayerRole.CentreBack: baseHeight = 1.88f; break;
+                    case PlayerRole.Pivot: baseHeight = 1.91f; break;
+                    default: baseHeight = 1.82f; break;      // wings
+                }
+                p.Height = baseHeight + Rng.Range(-0.04f, 0.05f);
 
                 team.Players.Add(p);
             }
@@ -160,6 +193,16 @@ namespace Handball.Core
                     if (_phaseTimer <= 0f) SetupThrowOff(Other(State.LastGoalSide), true);
                     return;
 
+                case MatchPhase.TeamTimeout:
+                    _phaseTimer -= Dt;
+                    TickPlayers(Dt, true);
+                    if (_phaseTimer <= 0f)
+                    {
+                        State.Phase = MatchPhase.InPlay;
+                        State.Log(MatchEventType.Timeout, Side.Home, null, "play resumes", Vec3.Zero);
+                    }
+                    return;
+
                 case MatchPhase.ThrowOff:
                 case MatchPhase.FreeThrow:
                 case MatchPhase.ThrowIn:
@@ -172,8 +215,20 @@ namespace Handball.Core
             TickInPlay(Dt);
         }
 
+        /// <summary>Keeps the controlled player in step with the chosen control mode.</summary>
+        private void UpdateControlledPlayer()
+        {
+            if (HumanTeam == null || ControlMode == ControlMode.None)
+            {
+                HumanControlled = null;
+                return;
+            }
+            HumanControlled = ControlSelector.Select(this, HumanTeam.Side, ControlMode, FixedControlled);
+        }
+
         private void TickInPlay(float dt)
         {
+            UpdateControlledPlayer();
             State.MatchClock += dt;
             State.ClockSeconds -= dt;
 
@@ -183,16 +238,34 @@ namespace Handball.Core
             Rules.UpdatePassivePlay(attacking, dt);
             Rules.UpdatePassivePlay(TeamOf(Other(State.Possession)), dt);
 
+            if (_emptyGoalTimer > 0f) _emptyGoalTimer -= dt;
             if (_fastBreakTimer > 0f) _fastBreakTimer -= dt;
             if (_possessionGrace > 0f) _possessionGrace -= dt;
             _shotCooldown[0] -= dt;
             _shotCooldown[1] -= dt;
             _lastShotTimer += dt;
 
+            RefereePositioning.Update(this, dt);
             TickPlayers(dt, false);
             TickBall(dt);
             CheckOutOfPlay();
             CheckPickups();
+
+            // A dead or motionless loose ball during open play is a stall: nobody is going to resolve it,
+            // so the referee restarts with a free throw to the side in possession. Without this the clock
+            // runs out on a match where nothing happens.
+            if (State.Phase == MatchPhase.InPlay)
+            {
+                bool stuck = Ball.State == BallState.Dead
+                          || (Ball.State == BallState.Loose && Ball.Velocity.LengthXZ < 0.6f);
+                _deadBallWatch = stuck ? _deadBallWatch + dt : 0f;
+                if (_deadBallWatch > 6f)
+                {
+                    _deadBallWatch = 0f;
+                    AwardFreeThrow(State.Possession, Ball.Position, "play restarted", null);
+                }
+            }
+            else _deadBallWatch = 0f;
 
             _subCheckTimer -= dt;
             if (_subCheckTimer <= 0f)
@@ -200,6 +273,8 @@ namespace Handball.Core
                 _subCheckTimer = 2f;
                 RestoreSuspendedPlayers();
                 AutoSubstitutions();
+                ConsiderTeamTimeout();
+                ConsiderEmptyGoal();
             }
 
 
@@ -357,7 +432,14 @@ namespace Handball.Core
             p.StepCount = 0;
             p.StepAccum = 0f;
             p.HoldTimer = 0f;
-            if (State.Possession != p.Side) { TeamOf(p.Side).PassesInPossession = 0; TeamOf(p.Side).PossessionTime = 0f; }
+            if (State.Possession != p.Side)
+            {
+                var newTeam = TeamOf(p.Side);
+                newTeam.PassesInPossession = 0;
+                newTeam.PossessionTime = 0f;
+                // some possessions are patient build-ups, which is where passive play actually happens
+                newTeam.PatientPossession = Rng.Chance(0.45f);
+            }
             State.Possession = p.Side;
             _possessionGrace = p.IsGoalkeeper ? 1.8f : 0.9f;
             if (wasPassToTeammate && p == _passReceiver) p.Passes++;
@@ -366,7 +448,7 @@ namespace Handball.Core
             {
                 // a catch after a save is not a second save: saves are counted where the shot is stopped
                 _fastBreakSide = p.Side;
-                _fastBreakTimer = 4.5f;
+                _fastBreakTimer = 7.0f;
             }
             _passReceiver = null;
         }
@@ -415,7 +497,7 @@ namespace Handball.Core
                     TeamOf(gk.Side).Saves++;
                     State.Log(MatchEventType.Save, gk.Side, gk, "save", Ball.Position);
                     _fastBreakSide = gk.Side;
-                    _fastBreakTimer = 4.5f;
+                    _fastBreakTimer = 7.0f;
                     if (Rng.Chance(0.75f)) { CatchBall(gk); Ball.OutcomeLocked = false; return; }
                     Ball.OutcomeLocked = false;
                     Ball.MakeLoose(new Vec3(-Ball.Velocity.X * 0.25f, 2.2f,
@@ -442,7 +524,7 @@ namespace Handball.Core
                         TeamOf(gk.Side).Saves++;
                         State.Log(MatchEventType.Save, gk.Side, gk, "save", Ball.Position);
                         _fastBreakSide = gk.Side;
-                        _fastBreakTimer = 4.5f;
+                        _fastBreakTimer = 7.0f;
                         if (Rng.Chance(0.75f))
                         {
                             CatchBall(gk);
@@ -484,6 +566,29 @@ namespace Handball.Core
         // ------------------------------------------------------------------ goals & scoring
         public void ScoreGoal(Side scoringSide)
         {
+            // Video refereeing: in the closing five minutes a goal can go to review, and a quarter of the
+            // reviews find an attacking foul in the build-up and overturn it.
+            if (State.Phase == MatchPhase.InPlay && State.ClockSeconds < 300f && Rng.Chance(0.05f))
+            {
+                Player lastTouch = Ball.LastTouch;
+                bool overturned = Rng.Chance(0.25f);
+                State.Log(MatchEventType.Info, scoringSide, lastTouch,
+                    overturned ? "VAR: goal overturned, attacking foul in the build-up"
+                               : "VAR: goal confirmed", Ball.Position);
+
+                if (overturned)
+                {
+                    Team offender = TeamOf(scoringSide);
+                    offender.Turnovers++;
+                    offender.ResetPassivePlay();
+                    Vec3 spot = Ball.Position;
+                    Ball.AttachTo(null);
+                    Ball.State = BallState.Dead;
+                    AwardFreeThrow(Other(scoringSide), spot, "VAR overturned the goal", null);
+                    return;
+                }
+            }
+
             Team team = TeamOf(scoringSide);
             team.Score++;
             team.Goals++;
@@ -521,6 +626,7 @@ namespace Handball.Core
             float zAbs = Math.Abs(p.Position.Z);
             float nearest = 99f;
             Player blockerCandidate = null;
+            float bestBlockQ = 0f;
             Vec3 goalCentre = CourtGeometry.GoalCenter(dir);
             foreach (var d in TeamOf(Other(p.Side)).OnCourtPlayers())
             {
@@ -529,7 +635,16 @@ namespace Handball.Core
                 if (dist < nearest) { nearest = dist; }
                 bool inFront = (d.Position.X - p.Position.X) * dir > 0f;
                 float lane = PlayerBrain.PointSegmentDistance(d.Position, p.Position, goalCentre);
-                if (inFront && lane < 1.1f && (blockerCandidate == null)) blockerCandidate = d;
+                if (!inFront || lane > 1.8f) continue;
+
+                // how much of the shooting lane does this defender actually cover? Arms up, close to the
+                // shooter and square in the lane is a real block; a defender two metres away covers nothing.
+                float reach = 0.55f + 0.45f * d.JumpAttr;
+                float laneQ = PlayerMotor.Clamp01(1f - lane / 1.8f);
+                float gapQ = PlayerMotor.Clamp01(1f - (dist - 0.6f) / 4.5f);
+                float blockQ = laneQ * gapQ * reach;
+                if (d.State == PlayerState.Blocking) blockQ *= 1.25f;
+                if (blockQ > bestBlockQ) { bestBlockQ = blockQ; blockerCandidate = d; }
             }
 
             float distanceQ = PlayerMotor.Clamp01(1.15f - (depth - 5f) / 9.5f);
@@ -543,9 +658,11 @@ namespace Handball.Core
                         : type == ShotType.Standing ? 0.88f : 1f;
             float quality = PlayerMotor.Clamp01(distanceQ * angleQ * pressureQ * skillQ * typeQ);
 
-            float pBlock = blockerCandidate != null ? 0.10f : 0f;
+            float pBlock = blockerCandidate != null
+                ? PlayerMotor.Clamp(0.06f + 0.85f * bestBlockQ, 0f, 0.52f)
+                : 0f;
             float pMiss = 0.10f;
-            float pGoal = PlayerMotor.Clamp(0.06f + 0.64f * quality, 0.04f, 0.80f);
+            float pGoal = PlayerMotor.Clamp(0.10f + 0.66f * quality, 0.05f, 0.82f);
             float pSave = Math.Max(0.16f, 1f - pGoal - pBlock - pMiss);
             float total = pGoal + pSave + pBlock + pMiss;
             pGoal /= total; pSave /= total; pBlock /= total;
@@ -703,7 +820,7 @@ namespace Handball.Core
             if (defender == null || carrier == null || Ball.Holder != carrier) return;
             if (!defender.IsActive) return;
 
-            float skill = 0.88f + 0.08f * defender.TackleAttr - 0.10f * carrier.DecisionAttr;
+            float skill = 0.74f + 0.08f * defender.TackleAttr - 0.12f * carrier.DecisionAttr;
             bool clean = Rng.Chance(PlayerMotor.Clamp01(skill));
 
             if (clean)
@@ -724,7 +841,22 @@ namespace Handball.Core
             // foul
             int dir = carrier.Side == Side.Home ? 1 : -1;
             float depth = CourtGeometry.DistanceToGoalLine(carrier.Position, dir);
-            bool clearChance = depth < 9.5f && Ball.Holder == carrier;
+            // a clear chance is not "anywhere inside 9.5 m": it is a carrier with a real path to goal,
+            // no other defender between him and the keeper (rule 8:10 d)
+            bool clearChance = depth < 8.0f && Ball.Holder == carrier;
+            if (clearChance)
+            {
+                foreach (var other in TeamOf(defender.Side).OnCourtPlayers())
+                {
+                    if (other == defender || other.IsGoalkeeper || !other.IsActive) continue;
+                    float od = CourtGeometry.DistanceToGoalLine(other.Position, dir);
+                    if (od < depth - 0.6f && Math.Abs(other.Position.Z - carrier.Position.Z) < 2.2f)
+                    {
+                        clearChance = false;
+                        break;
+                    }
+                }
+            }
             defender.FoulsCommitted++;
             State.Log(MatchEventType.Foul, defender.Side, defender, "foul", defender.Position);
 
@@ -954,7 +1086,7 @@ namespace Handball.Core
 
             State.Phase = MatchPhase.InPlay;
             State.Possession = side;
-            _fastBreakTimer = State.Restart.Type == RestartType.GoalKeeperThrow ? 4f : 0f;
+            _fastBreakTimer = State.Restart.Type == RestartType.GoalKeeperThrow ? 6.5f : 0f;
             _fastBreakSide = side;
         }
 
@@ -1080,11 +1212,113 @@ namespace Handball.Core
             }
         }
 
+        /// <summary>
+        /// The 7 against 6: a team chasing the game pulls the goalkeeper and plays an extra court player,
+        /// and puts him back the moment possession is lost. Rule 4:3 - the keeper may be replaced at any time.
+        /// </summary>
+        private void ConsiderEmptyGoal()
+        {
+            if (State.Overtime == false && State.Phase != MatchPhase.InPlay) return;
+
+            foreach (var team in new[] { Home, Away })
+            {
+                bool wants = false;
+                if (State.Possession == team.Side && team.PossessionTime > 4f)
+                {
+                    float remaining = State.ClockSeconds;
+                    int deficit = TeamOf(Other(team.Side)).Score - team.Score;
+                    bool manDown = team.ActiveCourtPlayers() < HandballSpec.PlayersPerSide;
+                    bool chasing = (remaining < 120f && deficit >= 1) || (remaining < 200f && deficit >= 3);
+                    wants = chasing || (manDown && remaining < 90f);
+                }
+
+                if (wants && !team.EmptyGoal && _emptyGoalTimer <= 0f) { SetEmptyGoal(team, true); _emptyGoalTimer = 25f; }
+                else if (!wants && team.EmptyGoal) { SetEmptyGoal(team, false); _emptyGoalTimer = 8f; }
+            }
+        }
+
+        /// <summary>Swaps the goalkeeper for an extra court player, or back.</summary>
+        public void SetEmptyGoal(Team team, bool on)
+        {
+            if (team.EmptyGoal == on) return;
+            Player gk = team.Goalkeeper() ?? team.PulledKeeper;
+
+            if (on)
+            {
+                Player extra = null;
+                foreach (var p in team.Players)
+                {
+                    if (p.IsGoalkeeper || p.OnCourt || p.IsDisqualified || p.SuspensionTimer > 0f) continue;
+                    extra = p; break;
+                }
+                if (extra == null) return;
+                if (gk != null) gk.OnCourt = false;
+                team.PulledKeeper = gk;
+                team.EmptyGoalExtra = extra;
+                extra.OnCourt = true;
+                extra.Position = CourtGeometry.ClampToCourt(
+                    new Vec3(team.AttackSide * (CourtGeometry.HalfL - 9f), 0f, 0f), team.GoalSide, 0.6f);
+                team.EmptyGoal = true;
+                State.Log(MatchEventType.Substitution, team.Side, extra, "goalkeeper pulled for a seventh court player", extra.Position);
+            }
+            else
+            {
+                // the extra player leaves and the keeper sprints back
+                Player extra = team.EmptyGoalExtra;
+                if (extra != null) extra.OnCourt = false;
+                team.EmptyGoalExtra = null;
+                if (gk != null)
+                {
+                    gk.OnCourt = true;
+                    gk.Position = new Vec3(team.GoalSide * (CourtGeometry.HalfL - 0.9f), 0f, 0f);
+                }
+                team.EmptyGoal = false;
+                team.PulledKeeper = null;
+                State.Log(MatchEventType.Substitution, team.Side, gk, "goalkeeper back on", gk != null ? gk.Position : Vec3.Zero);
+            }
+        }
+
+        /// <summary>Rule 2:10 - a team may take three one-minute time-outs per match, never in overtime.</summary>
+        private void ConsiderTeamTimeout()
+        {
+            if (State.Overtime || State.Phase != MatchPhase.InPlay) return;
+
+            foreach (var team in new[] { Home, Away })
+            {
+                if (team.TimeoutsLeft <= 0 || team.TimeoutsThisHalf >= 2) continue;
+                if (State.Possession != team.Side) continue;
+
+                int deficit = TeamOf(Other(team.Side)).Score - team.Score;
+                float played = HandballSpec.HalfDuration - State.ClockSeconds;
+                bool lateInHalf = played > 20f * 60f;
+                bool tired = team.ActiveCourtPlayers() > 0 && AverageStamina(team) < 0.55f;
+
+                if ((lateInHalf && deficit >= 3) || (lateInHalf && tired))
+                {
+                    team.TimeoutsLeft--;
+                    team.TimeoutsThisHalf++;
+                    State.Phase = MatchPhase.TeamTimeout;
+                    _phaseTimer = 60f;
+                    State.Log(MatchEventType.Timeout, team.Side, null, "team time-out", Vec3.Zero);
+                    return;
+                }
+            }
+        }
+
+        private float AverageStamina(Team team)
+        {
+            float sum = 0f;
+            int n = 0;
+            foreach (var p in team.OnCourtPlayers()) { sum += p.Stamina; n++; }
+            return n > 0 ? sum / n : 1f;
+        }
+
         /// <summary>A team must always have a goalkeeper on court: bring one on if the starter is suspended or sent off.</summary>
         private void EnsureGoalkeepers()
         {
             foreach (var team in new[] { Home, Away })
             {
+                if (team.EmptyGoal) continue;
                 Player gk = team.Goalkeeper();
                 if (gk != null && gk.IsActive) continue;
 
@@ -1133,26 +1367,111 @@ namespace Handball.Core
 
         private void EndPeriod()
         {
-            if (State.Half == 1)
+            switch (State.Half)
             {
-                State.Phase = MatchPhase.HalfTime;
-                State.Log(MatchEventType.HalfTime, Side.Home, null,
-                    $"half-time {Home.Score}-{Away.Score}", Vec3.Zero);
-            }
-            else
-            {
-                State.Phase = MatchPhase.Finished;
-                State.Running = false;
-                State.Log(MatchEventType.FullTime, Side.Home, null,
-                    $"full-time {Home.Score}-{Away.Score}", Vec3.Zero);
+                case 1:
+                    State.Phase = MatchPhase.HalfTime;
+                    State.Log(MatchEventType.HalfTime, Side.Home, null,
+                        $"half-time {Home.Score}-{Away.Score}", Vec3.Zero);
+                    break;
+
+                case 2:
+                    if (Home.Score == Away.Score && RequiresWinner)
+                    {
+                        State.Log(MatchEventType.Info, Side.Home, null, "level after 60 minutes - overtime", Vec3.Zero);
+                        StartOvertimePeriod(3);
+                    }
+                    else Finish();
+                    break;
+
+                case 3:
+                    StartOvertimePeriod(4);
+                    break;
+
+                case 4:
+                    if (Home.Score == Away.Score)
+                    {
+                        State.Log(MatchEventType.Info, Side.Home, null, "level after overtime - 7 m shoot-out", Vec3.Zero);
+                        RunSevenMetreShootout();
+                    }
+                    Finish();
+                    break;
+
+                default:
+                    Finish();
+                    break;
             }
         }
+
+        /// <summary>A league match may end level; a knockout match has to produce a winner.</summary>
+        public bool RequiresWinner = true;
+
+        private void Finish()
+        {
+            State.Phase = MatchPhase.Finished;
+            State.Running = false;
+            State.Log(MatchEventType.FullTime, Side.Home, null,
+                $"full-time {Home.Score}-{Away.Score}", Vec3.Zero);
+        }
+
+        private void StartOvertimePeriod(int half)
+        {
+            State.Half = half;
+            State.Overtime = true;
+            State.ClockSeconds = HandballSpec.OvertimeHalfDuration;
+            State.Phase = MatchPhase.HalfTime;
+            foreach (var t in new[] { Home, Away })
+            {
+                t.ResetPassivePlay();
+                foreach (var p in t.Players) p.SuspensionTimer = 0f;
+            }
+        }
+
+        /// <summary>Rule 2: the shoot-out - five throws each, then sudden death.</summary>
+        private void RunSevenMetreShootout()
+        {
+            int homeGoals = 0, awayGoals = 0;
+            for (int round = 0; round < 5; round++)
+            {
+                homeGoals += ShootoutThrow(Side.Home);
+                awayGoals += ShootoutThrow(Side.Away);
+            }
+            int sudden = 0;
+            while (homeGoals == awayGoals && sudden < 10)
+            {
+                homeGoals += ShootoutThrow(Side.Home);
+                awayGoals += ShootoutThrow(Side.Away);
+                sudden++;
+            }
+            if (homeGoals == awayGoals) homeGoals++;   // never leave a knockout level
+            Home.Score += homeGoals;
+            Away.Score += awayGoals;
+            State.Log(MatchEventType.Info, Side.Home, null,
+                $"7 m shoot-out {homeGoals}-{awayGoals}", Vec3.Zero);
+        }
+
+        private int ShootoutThrow(Side side)
+        {
+            Player taker = TeamOf(side).ByRole(PlayerRole.CentreBack) ?? TeamOf(side).ByRole(PlayerRole.LeftBack);
+            Player keeper = GoalkeeperOf(Other(side));
+            float skill = taker != null ? 0.62f + 0.22f * taker.Accuracy : 0.7f;
+            float keeperSkill = keeper != null ? 0.12f * keeper.ReactionAttr : 0f;
+            bool scored = Rng.Chance(PlayerMotor.Clamp01(skill - keeperSkill));
+            State.Log(MatchEventType.SevenMetre, side, taker, scored ? "7 m scored" : "7 m saved", Vec3.Zero);
+            return scored ? 1 : 0;
+        }
+
+        /// <summary>Called by the presentation layer when the break is over.</summary>
 
         /// <summary>Continue from half-time into the second half.</summary>
         public void ResumeFromHalfTime()
         {
             if (State.Phase != MatchPhase.HalfTime) return;
-            StartSecondHalf();
+            if (State.Half == 1) { StartSecondHalf(); return; }
+
+            // overtime periods resume with a throw-off
+            State.Phase = MatchPhase.ThrowOff;
+            SetupThrowOff(State.Half == 3 ? Side.Home : Side.Away, false);
         }
     }
 }

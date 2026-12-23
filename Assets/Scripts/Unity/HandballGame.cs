@@ -15,6 +15,9 @@ namespace Handball.Unity
         public Camera Cam;
 
         private readonly Dictionary<Player, PlayerView> _views = new Dictionary<Player, PlayerView>();
+        private readonly List<RefereeView> _refereeViews = new List<RefereeView>();
+        // a player who has just been suspended or substituted walks to the bench instead of vanishing
+        private readonly Dictionary<Player, float> _exitTimers = new Dictionary<Player, float>();
         private float _accumulator;
         private float _celebrateTimer;
         private bool _humanMode;
@@ -40,6 +43,7 @@ namespace Handball.Unity
             Engine = new MatchEngine(20261223);
             Engine.StartMatch();
             CreatePlayerViews();
+            CreateRefereeViews();
             CreateBall();
             CreateCamera();
             HudView.Create(this);
@@ -59,12 +63,29 @@ namespace Handball.Unity
         private void CreatePlayerViews()
         {
             var root = new GameObject("Players").transform;
+            // Rule 4:1 - the goalkeepers wear a colour that stands apart from both teams and from each other
+            Color homeShirt = new Color(0.10f, 0.35f, 0.75f), homeShorts = new Color(0.95f, 0.95f, 0.95f);
+            Color awayShirt = new Color(0.80f, 0.15f, 0.15f), awayShorts = new Color(0.12f, 0.12f, 0.14f);
+            Color homeKeeper = new Color(0.95f, 0.80f, 0.10f), homeKeeperShorts = new Color(0.10f, 0.10f, 0.12f);
+            Color awayKeeper = new Color(0.10f, 0.55f, 0.35f), awayKeeperShorts = new Color(0.10f, 0.10f, 0.12f);
+
             foreach (var p in Engine.Home.Players)
-                _views[p] = PlayerView.Create(p, root, new Color(0.10f, 0.35f, 0.75f), new Color(0.95f, 0.95f, 0.95f));
+                _views[p] = PlayerView.Create(p, root,
+                    p.IsGoalkeeper ? homeKeeper : homeShirt,
+                    p.IsGoalkeeper ? homeKeeperShorts : homeShorts);
             foreach (var p in Engine.Away.Players)
-                _views[p] = PlayerView.Create(p, root, new Color(0.80f, 0.15f, 0.15f), new Color(0.12f, 0.12f, 0.14f));
+                _views[p] = PlayerView.Create(p, root,
+                    p.IsGoalkeeper ? awayKeeper : awayShirt,
+                    p.IsGoalkeeper ? awayKeeperShorts : awayShorts);
 
             foreach (var kv in _views) kv.Value.gameObject.SetActive(kv.Key.OnCourt);
+        }
+
+        private void CreateRefereeViews()
+        {
+            var root = new GameObject("Referees").transform;
+            for (int i = 0; i < Engine.Referees.Length; i++)
+                _refereeViews.Add(RefereeView.Create(Engine.Referees[i], root, i));
         }
 
         private void CreateBall()
@@ -91,6 +112,7 @@ namespace Handball.Unity
 
         private void Update()
         {
+            if (!Started) return;
             if (Engine == null) return;
 
             // fixed-step simulation, decoupled from frame rate
@@ -102,10 +124,17 @@ namespace Handball.Unity
                 _accumulator -= MatchEngine.Dt;
                 steps++;
             }
-            if (Engine.State.Phase == MatchPhase.HalfTime && _celebrateTimer <= 0f)
+            // the engine pauses at half time: give the players a short break, then start the second half
+            if (Engine.State.Phase == MatchPhase.HalfTime)
             {
-                _celebrateTimer = 3f;
+                _celebrateTimer += Time.deltaTime;
+                if (_celebrateTimer > 3f)
+                {
+                    _celebrateTimer = 0f;
+                    Engine.ResumeFromHalfTime();
+                }
             }
+            // the full-time panel in the HUD owns what happens next: rematch or back to the menu
 
             SyncViews();
             UpdateCamera();
@@ -113,17 +142,88 @@ namespace Handball.Unity
             if (Input.GetKeyDown(KeyCode.Space)) HudView.Instance?.PressShoot();
             if (Input.GetKeyDown(KeyCode.E)) HudView.Instance?.PressPass();
             if (Input.GetKeyDown(KeyCode.Q)) HudView.Instance?.PressTackle();
+            if (Input.GetKeyDown(KeyCode.C))
+            {
+                CameraMode = (CameraMode + 1) % 5;
+                PlayerPrefs.SetInt("handball.camera", CameraMode);
+                PlayerPrefs.Save();
+            }
+        }
+
+        /// <summary>Starts a match at the chosen difficulty (the AI side is the away team).</summary>
+        public void StartGame(Difficulty difficulty)
+        {
+            foreach (var kv in _views) Destroy(kv.Value.gameObject);
+            foreach (var r in _refereeViews) Destroy(r.gameObject);
+            _views.Clear();
+            _refereeViews.Clear();
+            _exitTimers.Clear();
+
+            Engine = new MatchEngine(20261223 + Random.Range(0, 1000), difficulty);
+            Engine.StartMatch();
+            CameraMode = PlayerPrefs.GetInt("handball.camera", 0);
+            SetControlMode((ControlMode)PlayerPrefs.GetInt("handball.control", (int)ControlMode.Team));
+            CreatePlayerViews();
+            CreateRefereeViews();
+            Started = true;
+        }
+
+        public void RestartMatch()
+        {
+            foreach (var kv in _views) Destroy(kv.Value.gameObject);
+            foreach (var r in _refereeViews) Destroy(r.gameObject);
+            _views.Clear();
+            _refereeViews.Clear();
+            Engine = new MatchEngine(20261223 + Random.Range(0, 1000));
+            Engine.StartMatch();
+            CreatePlayerViews();
+            CreateRefereeViews();
         }
 
         private void SyncViews()
         {
+            float halfW = HandballSpec.HalfWidth;
             foreach (var kv in _views)
             {
                 var view = kv.Value;
-                bool visible = kv.Key.OnCourt && !kv.Key.IsDisqualified;
-                if (view.gameObject.activeSelf != visible) view.gameObject.SetActive(visible);
-                if (visible) view.Sync(Time.deltaTime);
+                var p = kv.Key;
+                bool onCourt = p.OnCourt && !p.IsDisqualified;
+
+                if (onCourt)
+                {
+                    if (!view.gameObject.activeSelf) view.gameObject.SetActive(true);
+                    _exitTimers[p] = 0f;
+                    view.Sync(Time.deltaTime);
+                    continue;
+                }
+
+                // leaving the court: a suspended or substituted player walks to his bench and sits down
+                float exit = _exitTimers.TryGetValue(p, out var t) ? t : 0f;
+                bool justLeft = exit <= 0f && (p.SuspensionTimer > 0f || p.IsDisqualified);
+                if (justLeft || (exit > 0f && exit < 2.6f))
+                {
+                    if (!view.gameObject.activeSelf) view.gameObject.SetActive(true);
+                    exit += Time.deltaTime;
+                    _exitTimers[p] = exit;
+
+                    float side = p.Side == Side.Home ? -1f : 1f;
+                    Vector3 bench = new Vector3(side * 6f, 0f, -(halfW + 2.4f));
+                    Vector3 here = view.transform.position;
+                    Vector3 next = Vector3.MoveTowards(here, bench, Time.deltaTime * 4.2f);
+                    view.transform.position = next;
+                    if ((bench - next).sqrMagnitude > 0.04f)
+                    {
+                        Vector3 dir = bench - next;
+                        view.transform.rotation = Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.z));
+                    }
+                    if (exit >= 2.6f) view.gameObject.SetActive(false);
+                    continue;
+                }
+
+                if (view.gameObject.activeSelf) view.gameObject.SetActive(false);
             }
+
+            foreach (var r in _refereeViews) r.Sync(Time.deltaTime);
 
             if (BallView != null)
             {
@@ -132,32 +232,172 @@ namespace Handball.Unity
             }
         }
 
+        /// <summary>False until the player presses Start on the menu.</summary>
+        public bool Started;
+
+        public int CameraMode;   // 0 = broadcast director, 1 = main sideline, 2 = behind the goal, 3 = crane, 4 = follow the ball
+
         private void UpdateCamera()
         {
             if (Cam == null) return;
             Vec3 b = Engine.Ball.Position;
-            Vector3 target = new Vector3(b.X * 0.35f, 0f, b.Z * 0.5f);
-            Vector3 wanted = target + new Vector3(0f, 19f, -24f);
-            Cam.transform.position = Vector3.Lerp(Cam.transform.position, wanted, Time.deltaTime * 2.2f);
-            Cam.transform.LookAt(target + new Vector3(0f, 0.6f, 0f));
-        }
+            Vector3 ball = new Vector3(b.X, b.Y, b.Z);
+            float halfL = HandballSpec.HalfLength;
+            float halfW = HandballSpec.HalfWidth;
 
-        // ------------------------------------------------------------------ HUD hooks
-        public void ToggleHumanMode(bool on)
-        {
-            _humanMode = on;
-            if (on)
+            int mode = CameraMode;
+            bool cut = false;
+            if (mode == 0) mode = Director(ball, out cut);
+
+            Vector3 target, wanted;
+            switch (mode)
             {
-                Engine.HumanTeam = Engine.Home;
-                foreach (var p in Engine.Home.OnCourtPlayers())
-                {
-                    if (!p.IsGoalkeeper) { Engine.HumanControlled = p; break; }
-                }
+                case 1:   // main sideline: the broadcast high wide, a touch behind the touchline
+                    target = new Vector3(ball.x * 0.55f, 0.4f, ball.z * 0.35f);
+                    wanted = new Vector3(ball.x * 0.35f, 10.5f, -(halfW + 8.5f));
+                    break;
+
+                case 2:   // low behind the attacking goal, on the goal-line side
+                    target = new Vector3(ball.x * 0.7f, 0.9f, ball.z * 0.5f);
+                    wanted = new Vector3(-(ball.x >= 0f ? 1f : -1f) * (halfL + 4.5f), 2.6f, ball.z * 0.25f);
+                    break;
+
+                case 3:   // crane, high behind one goal looking down the court
+                    target = new Vector3(ball.x * 0.5f, 0f, ball.z * 0.4f);
+                    wanted = new Vector3(-(halfL + 14f), 16f, ball.z * 0.2f - 2f);
+                    break;
+
+                case 4:   // steadicam following the ball
+                    target = ball;
+                    wanted = ball + new Vector3(-6.5f, 5.2f, -7.5f);
+                    break;
+
+                default:  // corner camera
+                    target = new Vector3(ball.x * 0.6f, 0.3f, ball.z * 0.4f);
+                    wanted = new Vector3(-(halfL + 6.5f), 7.6f, -(halfW + 5.5f));
+                    break;
+            }
+
+            if (cut)
+            {
+                // a broadcast cut is instant; only continuous modes glide
+                Cam.transform.position = wanted;
             }
             else
             {
+                float speed = mode == 4 ? 6f : 2.4f;
+                Cam.transform.position = Vector3.Lerp(Cam.transform.position, wanted, Time.deltaTime * speed);
+            }
+            Cam.transform.LookAt(target + new Vector3(0f, 0.6f, 0f));
+        }
+
+        private int _shotIndex;
+        private float _shotTimer;
+
+        /// <summary>
+        /// The broadcast director: holds a shot for a few seconds, cuts on possession changes and on goals,
+        /// and never sits on the same angle twice in a row.
+        /// </summary>
+        private int Director(Vector3 ball, out bool cut)
+        {
+            cut = false;
+            _shotTimer -= Time.deltaTime;
+
+            bool possessionChanged = Engine.State.Possession != _lastPossession;
+            if (possessionChanged) _lastPossession = Engine.State.Possession;
+
+            int events = Engine.State.Events.Count;
+            bool goalScored = events != _lastEventCount;
+            if (goalScored)
+            {
+                _lastEventCount = events;
+                if (_shotTimer > 1.2f) _shotTimer = 0.9f;   // react to the goal without cutting on every event
+            }
+
+            if (_shotTimer <= 0f)
+            {
+                // hold a shot for five to eight seconds, then move to a different angle
+                _shotTimer = 5.5f + 2.5f * (Mathf.Abs(ball.x) / 20f);
+                cut = true;
+                int[] order = (possessionChanged || goalScored)
+                    ? new[] { 1, 3, 4, 2, 0 }
+                    : new[] { 1, 4, 3, 0 };
+                _shotIndex = (_shotIndex + 1) % order.Length;
+                _currentShot = order[_shotIndex];
+            }
+            return _currentShot;
+        }
+
+        private int _currentShot = 1;
+        private Side _lastPossession;
+        private int _lastEventCount;
+
+        // ------------------------------------------------------------------ HUD hooks
+        /// <summary>Cycles AI -> whole team -> one player -> goalkeeper.</summary>
+        public void CycleControlMode()
+        {
+            ControlMode next;
+            switch (Engine.ControlMode)
+            {
+                case ControlMode.None: next = ControlMode.Team; break;
+                case ControlMode.Team: next = ControlMode.Player; break;
+                case ControlMode.Player: next = ControlMode.Goalkeeper; break;
+                default: next = ControlMode.None; break;
+            }
+            SetControlMode(next);
+        }
+
+        public void SetControlMode(ControlMode mode)
+        {
+            PlayerPrefs.SetInt("handball.control", (int)mode);
+            PlayerPrefs.Save();
+            Engine.ControlMode = mode;
+            if (mode == ControlMode.None)
+            {
                 Engine.HumanTeam = null;
                 Engine.HumanControlled = null;
+                Engine.FixedControlled = null;
+                _humanMode = false;
+                return;
+            }
+
+            _humanMode = true;
+            Engine.HumanTeam = Engine.Home;
+            Engine.FixedControlled = mode == ControlMode.Player
+                ? (Engine.Home.ByRole(PlayerRole.CentreBack) ?? Engine.Home.ByRole(PlayerRole.LeftBack))
+                : null;
+            Engine.HumanControlled = ControlSelector.Select(Engine, Engine.Home.Side, mode, Engine.FixedControlled);
+        }
+
+        public void ToggleHumanMode(bool on) { SetControlMode(on ? ControlMode.Team : ControlMode.None); }
+
+        /// <summary>Name of the active camera, for the on-screen label.</summary>
+        public string CameraModeLabel
+        {
+            get
+            {
+                switch (CameraMode)
+                {
+                    case 1: return "MAIN";
+                    case 2: return "BEHIND GOAL";
+                    case 3: return "CRANE";
+                    case 4: return "STEADICAM";
+                    default: return "BROADCAST";
+                }
+            }
+        }
+
+        public string ControlModeLabel
+        {
+            get
+            {
+                switch (Engine.ControlMode)
+                {
+                    case ControlMode.Team: return "TEAM";
+                    case ControlMode.Player: return "ONE PLAYER";
+                    case ControlMode.Goalkeeper: return "KEEPER";
+                    default: return "AI";
+                }
             }
         }
 

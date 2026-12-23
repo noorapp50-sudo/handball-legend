@@ -17,6 +17,7 @@ namespace Handball.Core
         public readonly GoalkeeperAI Goalkeeper;
         private float _decisionTimer;
         private float _tackleCooldown;
+        private float _pressure;
         private float _runTimer;
         private Vec3 _runTarget;
         private bool _hasRunTarget;
@@ -47,7 +48,7 @@ namespace Handball.Core
                 Goalkeeper.Tick(dt);
                 if (_m.Ball.Holder == _p && _decisionTimer <= 0f)
                 {
-                    _decisionTimer = 0.4f;
+                    _decisionTimer = _m.IsFastBreak(_p.Side) ? 0.12f : 0.4f;
                     GoalkeeperDistribution();
                 }
                 return;
@@ -86,7 +87,14 @@ namespace Handball.Core
                 return;
             }
 
-            _decisionTimer = _rng.Range(0.14f, 0.24f);
+            // harder opposition reads the game faster; an easy one hesitates (the AI side is the away team)
+            if (_p.Side != Side.Away) _decisionTimer = _rng.Range(0.14f, 0.24f);
+            else switch (_m.State.Difficulty)
+            {
+                case Difficulty.Easy: _decisionTimer = _rng.Range(0.30f, 0.46f); break;
+                case Difficulty.Hard: _decisionTimer = _rng.Range(0.09f, 0.16f); break;
+                default: _decisionTimer = _rng.Range(0.14f, 0.24f); break;
+            }
 
             float shotValue = EvaluateShot(_p, out float bestAimZ, out float bestAimY, out ShotType shotType);
             Player bestPass = FindBestPassTarget(out float passValue, out float passValueAfter);
@@ -96,10 +104,16 @@ namespace Handball.Core
             Team team = _m.TeamOf(_p.Side);
             bool passivePressure = team.PassiveWarningActive && team.PassesSinceWarning >= 3;
 
-            bool builtUp = _m.TeamOf(_p.Side).PossessionTime > 18f || _m.IsFastBreak(_p.Side)
-                            ;
+            float gate = team.PatientPossession ? 38f : 14f;
+            bool builtUp = team.PossessionTime > gate || _m.IsFastBreak(_p.Side);
+            // Judge the situation, not the shooter: dividing by his own skill keeps a better player from
+            // crossing an absolute bar earlier and shooting from worse positions (that inversion showed up
+            // in the difficulty tests: the more accurate side scored less).
+            float skillFactor = 0.55f + 0.45f * _p.Accuracy;
+            float shotDecision = shotValue / skillFactor;
+
             if (_m.ShotAllowed(_p.Side) && builtUp
-                && (shotValue > 0.42f || (passivePressure && shotValue > 0.24f)))
+                && (shotDecision > 0.55f || (passivePressure && shotDecision > 0.32f)))
             {
                 _m.Shoot(_p, shotType, bestAimZ, bestAimY);
                 return;
@@ -159,10 +173,34 @@ namespace Handball.Core
 
             float value = distanceQuality * angleQuality * pressureQuality * skill;
 
-            // the pivot at the 6 m line is the highest-percentage shot in the game
-            if (p.Role == PlayerRole.Pivot && depth < 7.5f) value *= 1.35f;
+            // The pivot at the 6 m line is the best shot in the game, but only when he is free:
+            // a marked pivot has no shot at all, which is why real pivots take four to six a match
+            // while the backs carry the volume.
+            if (p.Role == PlayerRole.Pivot)
+            {
+                if (depth < 7.5f)
+                {
+                    value *= 0.90f;
+                    Player marker = _m.NearestOpponent(p);
+                    if (marker != null)
+                    {
+                        float gap = (marker.Position - p.Position).LengthXZ;
+                        if (gap < 1.4f) value *= 0.40f;
+                        else if (gap < 2.0f) value *= 0.70f;
+                    }
+                }
+                else value *= 0.80f;
+            }
+
+            // the wings live on the sharp angle: dangerous in the wing zone, wasteful outside it
             if (p.Role == PlayerRole.LeftWing || p.Role == PlayerRole.RightWing)
-                value *= (depth < 8.5f && zAbs > 6f) ? 1.15f : 0.85f;
+            {
+                bool wingZone = depth < 8.5f && zAbs > 5.5f;
+                value *= wingZone ? 1.20f : 0.75f;
+            }
+
+            // deep shots are low percentage: the backs should work the ball to 9-10 m first
+            if (depth > 10.5f) value *= 0.82f;
 
             // the goalkeeper's position: shooting away from him is better
             Player gk = _m.GoalkeeperOf(_m.Other(p.Side));
@@ -285,20 +323,33 @@ namespace Handball.Core
             {
                 float carrierDepth = CourtGeometry.DistanceToGoalLine(carrier.Position, DefendDir);
                 float myDepth = CourtGeometry.DistanceToGoalLine(_p.Position, DefendDir);
-                if (carrierDepth < 10.5f && myDepth < carrierDepth && Math.Abs(_p.Position.Z - carrier.Position.Z) < 1.6f)
+                float gap = (carrier.Position - _p.Position).LengthXZ;
+                // arms up when he is close and goal-side of the shooter, whatever his exact z: the shot
+                // goes to the goal, not to the shooter's own line
+                if (carrierDepth < 10.5f && myDepth < carrierDepth + 0.3f && gap < 3.4f)
                     _p.State = PlayerState.Blocking;
             }
 
-            // tackle the carrier when in range
-            if (carrier != null && carrier.Side != _p.Side && _tackleCooldown <= 0f && !_m.PossessionGraceActive)
+            // defensive pressure: a defender who stays glued to the carrier for a while earns one
+            // contact attempt - not a tackle every frame, which is what made the steal count explode
+            if (carrier != null && carrier.Side != _p.Side && !_m.PossessionGraceActive)
             {
                 float d = (carrier.Position - _p.Position).LengthXZ;
-                if (d < HandballSpec.Tuning.TackleRange && _rng.Chance(0.10f + 0.12f * _p.TackleAttr))
+                if (d < HandballSpec.Tuning.TackleRange)
                 {
-                    _tackleCooldown = _rng.Range(3.5f, 6.5f);
-                    _m.Tackle(_p, carrier);
-                    return;
+                    _pressure += dt;
+                    if (_pressure > 1.2f && _tackleCooldown <= 0f)
+                    {
+                        _pressure = 0f;
+                        _tackleCooldown = _rng.Range(4f, 9f);
+                        if (_rng.Chance(0.55f + 0.25f * _p.TackleAttr))
+                        {
+                            _m.Tackle(_p, carrier);
+                            return;
+                        }
+                    }
                 }
+                else _pressure = Mathf01(_pressure - dt * 0.6f);
             }
 
             float dist = (target - _p.Position).LengthXZ;
@@ -353,6 +404,8 @@ namespace Handball.Core
             return PlayerMotor.Clamp01(risk);
         }
 
+        private static float Mathf01(float v) => v < 0f ? 0f : v;
+
         public static float PointSegmentDistance(Vec3 p, Vec3 a, Vec3 b)
         {
             Vec3 ab = new Vec3(b.X - a.X, 0f, b.Z - a.Z);
@@ -378,13 +431,17 @@ namespace Handball.Core
         // ------------------------------------------------------------------ keeper distribution
         private void GoalkeeperDistribution()
         {
-            // pick the most open team-mate, preferring the wings: a short pass into pressure
-            // is what turns a save into a shooting gallery at the other end
+            // A save is the best counter-attack in handball: the keeper looks long first, for the
+            // team-mate furthest up the court with an open lane, and only then short into the zone.
+            int attackDir = _p.Side == Side.Home ? 1 : -1;
+            bool breakOn = _m.IsFastBreak(_p.Side);
+
             Player best = null;
             float bestScore = -100f;
             foreach (var mate in _m.TeamOf(_p.Side).OnCourtPlayers())
             {
                 if (mate == _p || !mate.IsActive) continue;
+
                 float openness = 99f;
                 foreach (var opp in _m.TeamOf(_m.Other(_p.Side)).OnCourtPlayers())
                 {
@@ -392,14 +449,28 @@ namespace Handball.Core
                     float d = (opp.Position - mate.Position).LengthXZ;
                     if (d < openness) openness = d;
                 }
-                float laneRisk = 0f;
-                float depth = CourtGeometry.DistanceToGoalLine(mate.Position, _p.Side == Side.Home ? 1 : -1);
-                float score = Math.Min(openness, 12f) * 0.35f + depth * 0.02f - laneRisk;
-                if (mate.Role == PlayerRole.LeftWing || mate.Role == PlayerRole.RightWing) score += 0.6f;
+
+                float laneRisk = LaneRisk(_p.Position, mate.Position);
+                float progress = attackDir > 0
+                    ? mate.Position.X + CourtGeometry.HalfL
+                    : CourtGeometry.HalfL - mate.Position.X;
+
+                float score = Math.Min(openness, 12f) * 0.35f
+                            + progress * (breakOn ? 0.085f : 0.02f)
+                            - laneRisk * (breakOn ? 0.9f : 0.5f);
+
+                if (mate.Role == PlayerRole.LeftWing || mate.Role == PlayerRole.RightWing) score += breakOn ? 0.9f : 0.6f;
                 if (mate.IsGoalkeeper) score -= 10f;
                 if (score > bestScore) { bestScore = score; best = mate; }
             }
-            if (best != null) _m.Pass(_p, best, PassType.Shoulder);
+
+            if (best == null) return;
+
+            float dist = (best.Position - _p.Position).LengthXZ;
+            PassType type = (breakOn && dist > 12f) || (!breakOn && dist > 14f)
+                ? PassType.Lob
+                : PassType.Shoulder;
+            _m.Pass(_p, best, type);
         }
     }
 }

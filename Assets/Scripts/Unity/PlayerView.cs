@@ -4,17 +4,24 @@ using Handball.Core;
 namespace Handball.Unity
 {
     /// <summary>
-    /// Visual rig for one player: a properly proportioned body built from primitives with a procedural
-    /// run / shuffle / throw / block cycle driven by the simulation state.
+    /// A jointed player rig built from primitives: hips, spine, chest, neck, head, two-segment arms and
+    /// legs, kit colours, socks and shoes, animated procedurally from the simulation state.
+    /// No external assets, so the game ships without downloads, and a rigged model can replace it later
+    /// by swapping this component.
     /// </summary>
     public sealed class PlayerView : MonoBehaviour
     {
         public Player Model;
 
-        private Transform _torso, _head, _armL, _armR, _legL, _legR, _hips;
+        private Transform _hips, _spine, _chest, _neck, _head;
+        private Transform _shoulderL, _upperArmL, _forearmL, _handL;
+        private Transform _shoulderR, _upperArmR, _forearmR, _handR;
+        private Transform _thighL, _shinL, _footL;
+        private Transform _thighR, _shinR, _footR;
+
         private float _phase;
         private float _armSwing;
-        private Material _shirt, _skin, _shorts;
+        private float _kneeLift;
 
         public static PlayerView Create(Player model, Transform parent, Color shirt, Color shorts)
         {
@@ -24,23 +31,6 @@ namespace Handball.Unity
             view.Model = model;
             view.Build(shirt, shorts);
             return view;
-        }
-
-        private void Build(Color shirtColor, Color shortsColor)
-        {
-            _shirt = Mat(shirtColor);
-            _skin = Mat(new Color(0.78f, 0.60f, 0.47f));
-            _shorts = Mat(shortsColor);
-
-            _hips = Bone(transform, "Hips", new Vector3(0f, 0.95f, 0f), new Vector3(0.30f, 0.22f, 0.20f), _shorts);
-            _torso = Bone(_hips, "Torso", new Vector3(0f, 0.33f, 0f), new Vector3(0.42f, 0.60f, 0.24f), _shirt);
-            _head = Bone(_torso, "Head", new Vector3(0f, 0.42f, 0f), new Vector3(0.22f, 0.24f, 0.22f), _skin);
-
-            _armL = Bone(_torso, "ArmL", new Vector3(0f, 0.24f, -0.28f), new Vector3(0.11f, 0.62f, 0.11f), _skin);
-            _armR = Bone(_torso, "ArmR", new Vector3(0f, 0.24f, 0.28f), new Vector3(0.11f, 0.62f, 0.11f), _skin);
-
-            _legL = Bone(_hips, "LegL", new Vector3(0f, -0.42f, -0.11f), new Vector3(0.14f, 0.86f, 0.14f), _skin);
-            _legR = Bone(_hips, "LegR", new Vector3(0f, -0.42f, 0.11f), new Vector3(0.14f, 0.86f, 0.14f), _skin);
         }
 
         private static Material Mat(Color c)
@@ -53,9 +43,10 @@ namespace Handball.Unity
             return m;
         }
 
-        private static Transform Bone(Transform parent, string name, Vector3 localPos, Vector3 scale, Material mat)
+        private static Transform Part(Transform parent, PrimitiveType shape, string name, Vector3 localPos,
+            Vector3 scale, Material mat)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var go = GameObject.CreatePrimitive(shape);
             go.name = name;
             go.transform.SetParent(parent, false);
             go.transform.localPosition = localPos;
@@ -63,6 +54,123 @@ namespace Handball.Unity
             go.GetComponent<Renderer>().sharedMaterial = mat;
             Object.Destroy(go.GetComponent<Collider>());
             return go.transform;
+        }
+
+        private void Build(Color shirtColor, Color shortsColor)
+        {
+            // every player gets his own skin tone and boots, and the rig is scaled to his real height
+            float[] tones = { 0.36f, 0.45f, 0.55f, 0.63f, 0.72f, 0.80f };
+            int playerId = Model != null ? Model.Id : 0;
+            if (playerId < 0) playerId = -playerId;
+            float tone = tones[playerId % tones.Length];
+            Color skinColor = new Color(0.35f + tone * 0.55f, 0.26f + tone * 0.42f, 0.20f + tone * 0.34f);
+            Color bootColor = Model != null && Model.Id % 3 == 0 ? new Color(0.85f, 0.15f, 0.15f)
+                            : Model != null && Model.Id % 3 == 1 ? new Color(0.95f, 0.95f, 0.95f)
+                            : new Color(0.10f, 0.10f, 0.12f);
+
+            float heightScale = Model != null ? Model.Height / 1.90f : 1f;
+
+            // body build by role, so the seven do not look like seven copies: pivots carry weight and
+            // muscle, wings are lean, the backs are tall and long-limbed
+            float build = 1f;
+            if (Model != null)
+            {
+                switch (Model.Role)
+                {
+                    case PlayerRole.Pivot: build = 1.10f; break;
+                    case PlayerRole.LeftWing:
+                    case PlayerRole.RightWing: build = 0.94f; break;
+                    case PlayerRole.LeftBack:
+                    case PlayerRole.RightBack: build = 1.02f; break;
+                    default: build = 1f; break;
+                }
+            }
+            transform.localScale = new Vector3(heightScale * build, heightScale, heightScale * build);
+
+            Material shirt = Mat(shirtColor);
+            Material shorts = Mat(shortsColor);
+            Material skin = Mat(skinColor);
+            Material sock = Mat(Color.Lerp(shirtColor, Color.white, 0.55f));
+            Material shoe = Mat(bootColor);
+            Material hair = Mat(new Color(0.10f, 0.08f, 0.07f));
+            Material glove = Mat(new Color(0.85f, 0.85f, 0.85f));
+
+            // heights are real: a 1.90 m player, hips at 0.98 m
+            _hips = Part(transform, PrimitiveType.Cube, "Hips", new Vector3(0f, 0.98f, 0f),
+                new Vector3(0.30f, 0.20f, 0.20f), shorts);
+
+            _spine = Part(_hips, PrimitiveType.Capsule, "Spine", new Vector3(0f, 0.18f, 0f),
+                new Vector3(0.34f, 0.28f, 0.22f), shirt);
+            _chest = Part(_spine, PrimitiveType.Capsule, "Chest", new Vector3(0f, 0.24f, 0f),
+                new Vector3(0.40f, 0.26f, 0.24f), shirt);
+            _neck = Part(_chest, PrimitiveType.Cylinder, "Neck", new Vector3(0f, 0.22f, 0f),
+                new Vector3(0.10f, 0.05f, 0.10f), skin);
+            _head = Part(_neck, PrimitiveType.Sphere, "Head", new Vector3(0f, 0.14f, 0f),
+                new Vector3(0.21f, 0.24f, 0.21f), skin);
+            // hair colour varies with the player, and about one in five has a beard
+            Color hairTone = (playerId % 4 == 0) ? new Color(0.22f, 0.15f, 0.09f)
+                           : (playerId % 4 == 1) ? new Color(0.08f, 0.07f, 0.06f)
+                           : (playerId % 4 == 2) ? new Color(0.35f, 0.24f, 0.13f)
+                           : new Color(0.12f, 0.10f, 0.09f);
+            hair = Mat(hairTone);
+
+            Part(_head, PrimitiveType.Sphere, "Hair", new Vector3(0f, 0.05f, -0.01f),
+                new Vector3(1.02f, 0.75f, 1.02f), hair);
+
+            // face: brow ridge, eyes and a nose, so the head is not a blank ball
+            Material eyeWhite = Mat(new Color(0.92f, 0.92f, 0.90f));
+            Material eyeDark = Mat(new Color(0.06f, 0.05f, 0.05f));
+            Part(_head, PrimitiveType.Cube, "Brow", new Vector3(0.085f, 0.045f, 0f),
+                new Vector3(0.04f, 0.022f, 0.155f), hair);
+            for (int e = -1; e <= 1; e += 2)
+            {
+                Part(_head, PrimitiveType.Sphere, "Eye" + e, new Vector3(0.088f, 0.012f, e * 0.048f),
+                    new Vector3(0.05f, 0.032f, 0.032f), eyeWhite);
+                Part(_head, PrimitiveType.Sphere, "Pupil" + e, new Vector3(0.104f, 0.012f, e * 0.048f),
+                    new Vector3(0.022f, 0.020f, 0.020f), eyeDark);
+            }
+            Part(_head, PrimitiveType.Cube, "Nose", new Vector3(0.098f, -0.012f, 0f),
+                new Vector3(0.05f, 0.055f, 0.035f), skin);
+
+            if (playerId % 5 == 0)
+            {
+                Part(_head, PrimitiveType.Cube, "Beard", new Vector3(0.075f, -0.062f, 0f),
+                    new Vector3(0.055f, 0.070f, 0.150f), hair);
+            }
+
+            // arms: shoulder -> upper arm -> elbow -> forearm -> hand
+            _shoulderL = Part(_chest, PrimitiveType.Cube, "ShoulderL", new Vector3(0f, 0.16f, -0.22f),
+                new Vector3(0.14f, 0.14f, 0.14f), shirt);
+            _upperArmL = Part(_shoulderL, PrimitiveType.Capsule, "UpperArmL", new Vector3(0f, -0.15f, 0f),
+                new Vector3(0.11f, 0.16f, 0.11f), skin);
+            _forearmL = Part(_upperArmL, PrimitiveType.Capsule, "ForearmL", new Vector3(0f, -0.28f, 0f),
+                new Vector3(0.095f, 0.15f, 0.095f), skin);
+            _handL = Part(_forearmL, PrimitiveType.Cube, "HandL", new Vector3(0f, -0.26f, 0f),
+                new Vector3(0.09f, 0.12f, 0.07f), Model != null && Model.IsGoalkeeper ? glove : skin);
+
+            _shoulderR = Part(_chest, PrimitiveType.Cube, "ShoulderR", new Vector3(0f, 0.16f, 0.22f),
+                new Vector3(0.14f, 0.14f, 0.14f), shirt);
+            _upperArmR = Part(_shoulderR, PrimitiveType.Capsule, "UpperArmR", new Vector3(0f, -0.15f, 0f),
+                new Vector3(0.11f, 0.16f, 0.11f), skin);
+            _forearmR = Part(_upperArmR, PrimitiveType.Capsule, "ForearmR", new Vector3(0f, -0.28f, 0f),
+                new Vector3(0.095f, 0.15f, 0.095f), skin);
+            _handR = Part(_forearmR, PrimitiveType.Cube, "HandR", new Vector3(0f, -0.26f, 0f),
+                new Vector3(0.09f, 0.12f, 0.07f), Model != null && Model.IsGoalkeeper ? glove : skin);
+
+            // legs: hip -> thigh -> knee -> shin -> foot
+            _thighL = Part(_hips, PrimitiveType.Capsule, "ThighL", new Vector3(0f, -0.22f, -0.10f),
+                new Vector3(0.15f, 0.22f, 0.15f), skin);
+            _shinL = Part(_thighL, PrimitiveType.Capsule, "ShinL", new Vector3(0f, -0.44f, 0f),
+                new Vector3(0.12f, 0.20f, 0.12f), sock);
+            _footL = Part(_shinL, PrimitiveType.Cube, "FootL", new Vector3(0f, -0.42f, 0.05f),
+                new Vector3(0.11f, 0.08f, 0.26f), shoe);
+
+            _thighR = Part(_hips, PrimitiveType.Capsule, "ThighR", new Vector3(0f, -0.22f, 0.10f),
+                new Vector3(0.15f, 0.22f, 0.15f), skin);
+            _shinR = Part(_thighR, PrimitiveType.Capsule, "ShinR", new Vector3(0f, -0.44f, 0f),
+                new Vector3(0.12f, 0.20f, 0.12f), sock);
+            _footR = Part(_shinR, PrimitiveType.Cube, "FootR", new Vector3(0f, -0.42f, 0.05f),
+                new Vector3(0.11f, 0.08f, 0.26f), shoe);
         }
 
         /// <summary>Called every frame after the simulation step.</summary>
@@ -73,43 +181,102 @@ namespace Handball.Unity
             transform.rotation = Quaternion.Euler(0f, -Model.Facing * Mathf.Rad2Deg + 90f, 0f);
 
             float speed = Model.Velocity.LengthXZ;
-            bool running = speed > 0.4f;
-            _phase += dt * (4f + speed * 1.6f);
+            bool moving = speed > 0.35f;
+            _phase += dt * (3.2f + speed * 1.9f);
 
-            float swing = running ? Mathf.Sin(_phase) * Mathf.Clamp(speed / 8f, 0.2f, 1f) * 38f : 0f;
-            float armTarget = swing;
+            float stride = moving ? Mathf.Clamp(speed / 8f, 0.15f, 1f) : 0f;
+            float swing = Mathf.Sin(_phase) * 42f * stride;
+            float knee = Mathf.Max(0f, Mathf.Sin(_phase + 0.6f)) * 55f * stride;
 
+            // shooting wind-up and blocking override the arm cycle
+            float armTarget = -swing * 0.85f;
+            float armRaise = 0f;
             switch (Model.State)
             {
                 case PlayerState.WindUp:
-                    _armSwing = Mathf.Lerp(_armSwing, -95f, dt * 10f);
+                    _armSwing = Mathf.Lerp(_armSwing, -105f, dt * 9f);
+                    armRaise = 55f;
                     break;
                 case PlayerState.Blocking:
-                    _armSwing = Mathf.Lerp(_armSwing, -165f, dt * 8f);
+                    _armSwing = Mathf.Lerp(_armSwing, -150f, dt * 8f);
+                    armRaise = 20f;
                     break;
                 case PlayerState.Carry:
                 case PlayerState.Dribble:
-                    _armSwing = Mathf.Lerp(_armSwing, -35f, dt * 6f);
+                    _armSwing = Mathf.Lerp(_armSwing, -45f, dt * 6f);
+                    break;
+                case PlayerState.Idle:
+                    // a goalkeeper stands with his arms out, ready; an outfielder lets them hang
+                    _armSwing = Mathf.Lerp(_armSwing, Model.IsGoalkeeper ? -28f : -8f, dt * 5f);
+                    armRaise = Model.IsGoalkeeper ? 42f : 0f;
+                    break;
+                case PlayerState.Airborne:
+                    // the jump shot: the shooting arm up and back, the body stretched
+                    _armSwing = Mathf.Lerp(_armSwing, -120f, dt * 12f);
+                    armRaise = 65f;
+                    break;
+                case PlayerState.Passing:
+                    _armSwing = Mathf.Lerp(_armSwing, 35f, dt * 14f);
+                    armRaise = 10f;
+                    break;
+                case PlayerState.Celebrating:
+                    _armSwing = Mathf.Lerp(_armSwing, -160f, dt * 7f);
+                    armRaise = 30f;
+                    break;
+                case PlayerState.Fallen:
+                    _armSwing = Mathf.Lerp(_armSwing, -30f, dt * 8f);
                     break;
                 default:
-                    _armSwing = Mathf.Lerp(_armSwing, armTarget, dt * 8f);
+                    _armSwing = Mathf.Lerp(_armSwing, armTarget, dt * 9f);
                     break;
             }
 
-            if (_legL != null)
+            if (_thighL != null && Model.State == PlayerState.Airborne)
             {
-                _legL.localRotation = Quaternion.Euler(swing, 0f, 0f);
-                _legR.localRotation = Quaternion.Euler(-swing, 0f, 0f);
+                // legs tucked under the body in flight, then the landing leg reaches for the floor
+                _thighL.localRotation = Quaternion.Euler(-38f, 0f, 0f);
+                _thighR.localRotation = Quaternion.Euler(-14f, 0f, 0f);
+                _shinL.localRotation = Quaternion.Euler(62f, 0f, 0f);
+                _shinR.localRotation = Quaternion.Euler(30f, 0f, 0f);
+                _footL.localRotation = Quaternion.Euler(-16f, 0f, 0f);
+                _footR.localRotation = Quaternion.Euler(-8f, 0f, 0f);
             }
-            if (_armL != null)
+            else if (_thighL != null)
             {
-                _armL.localRotation = Quaternion.Euler(-_armSwing, 0f, 0f);
-                _armR.localRotation = Quaternion.Euler(_armSwing * 0.9f, 0f, 0f);
+                _thighL.localRotation = Quaternion.Euler(swing, 0f, 0f);
+                _thighR.localRotation = Quaternion.Euler(-swing, 0f, 0f);
+                _shinL.localRotation = Quaternion.Euler(knee, 0f, 0f);
+                _shinR.localRotation = Quaternion.Euler(Mathf.Max(0f, Mathf.Sin(_phase + 3.7f)) * 55f * stride, 0f, 0f);
+                _footL.localRotation = Quaternion.Euler(-knee * 0.35f, 0f, 0f);
+                _footR.localRotation = Quaternion.Euler(0f, 0f, 0f);
             }
-            if (_torso != null)
+
+            if (_shoulderL != null)
             {
-                float lean = running ? Mathf.Clamp(speed * 1.2f, 0f, 12f) : 0f;
-                _torso.localRotation = Quaternion.Euler(lean, 0f, 0f);
+                _shoulderL.localRotation = Quaternion.Euler(_armSwing, 0f, armRaise);
+                _shoulderR.localRotation = Quaternion.Euler(-_armSwing * 0.9f, 0f, -armRaise);
+                _forearmL.localRotation = Quaternion.Euler(Mathf.Abs(_armSwing) * 0.25f + 12f, 0f, 0f);
+                _forearmR.localRotation = Quaternion.Euler(Mathf.Abs(_armSwing) * 0.25f + 12f, 0f, 0f);
+            }
+
+            // a goalkeeper in the air is diving: roll the whole body towards the ball side
+            if (Model.IsGoalkeeper && Model.State == PlayerState.Airborne)
+            {
+                float dive = Model.Velocity.Z >= 0f ? -1f : 1f;
+                _hips.localRotation = Quaternion.Euler(0f, 0f, dive * 38f);
+                _hips.localPosition = new Vector3(0f, 1.05f, 0f);
+            }
+            else if (_hips != null)
+            {
+                _hips.localRotation = Quaternion.identity;
+            }
+
+            if (_spine != null)
+            {
+                float lean = moving ? Mathf.Clamp(speed * 1.6f, 0f, 14f) : 0f;
+                _spine.localRotation = Quaternion.Euler(lean, 0f, 0f);
+                _chest.localRotation = Quaternion.Euler(-lean * 0.4f, 0f, 0f);
+                _hips.localPosition = new Vector3(0f, 0.98f - Mathf.Abs(Mathf.Sin(_phase)) * 0.03f * stride, 0f);
             }
         }
     }

@@ -29,6 +29,9 @@ namespace Handball.Unity
             BuildLines();
             BuildGoal(-1);
             BuildGoal(1);
+            BuildArena();
+            BuildArenaDetail();
+            BuildBench();
         }
 
         private static Material Mat(Color c, float alpha = 1f)
@@ -166,6 +169,255 @@ namespace Handball.Unity
             Box(root, new Vector3(x + side * depth * 0.5f, HandballSpec.GoalHeight * 0.5f, -goalHalf), new Vector3(depth, HandballSpec.GoalHeight, 0.02f), NetMat);
             Box(root, new Vector3(x + side * depth * 0.5f, HandballSpec.GoalHeight * 0.5f, goalHalf), new Vector3(depth, HandballSpec.GoalHeight, 0.02f), NetMat);
             Box(root, new Vector3(x + side * depth * 0.5f, HandballSpec.GoalHeight, 0f), new Vector3(depth, 0.02f, HandballSpec.GoalWidth), NetMat);
+        }
+
+
+        /// <summary>Stands, advertising boards and the roof: the hall the court sits in.</summary>
+        private static void BuildArena()
+        {
+            var root = new GameObject("Arena").transform;
+            root.SetParent(Root, false);
+
+            Material seatDark = Mat(new Color(0.09f, 0.12f, 0.20f));
+            Material seatLight = Mat(new Color(0.16f, 0.22f, 0.34f));
+            Material concrete = Mat(new Color(0.22f, 0.23f, 0.25f));
+            Material boardA = Mat(new Color(0.85f, 0.20f, 0.18f));
+            Material boardB = Mat(new Color(0.95f, 0.95f, 0.95f));
+            Material roofMat = Mat(new Color(0.10f, 0.11f, 0.13f));
+
+            float halfL = HandballSpec.HalfLength;
+            float halfW = HandballSpec.HalfWidth;
+
+            // stepped stands on the four sides
+            const int tiers = 9;
+            float tierDepth = 0.85f;
+            float tierRise = 0.42f;
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                for (int tier = 0; tier < tiers; tier++)
+                {
+                    float offset = 3.5f + tier * tierDepth;
+                    float y = 0.3f + tier * tierRise;
+                    float width = 2f + tier * 2f * tierDepth;
+
+                    // long side stand
+                    Box(root, new Vector3(0f, y, side * (halfW + offset)),
+                        new Vector3(halfL * 2f + width, 0.35f, tierDepth), tier % 2 == 0 ? seatDark : seatLight);
+                    // behind the goals
+                    Box(root, new Vector3(side * (halfL + offset), y, 0f),
+                        new Vector3(tierDepth, 0.35f, halfW * 2f + width), tier % 2 == 0 ? seatDark : seatLight);
+                }
+            }
+
+            // barrier walls between the court and the first row
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Box(root, new Vector3(0f, 0.5f, side * (halfW + 3.1f)), new Vector3(halfL * 2f + 8f, 1f, 0.3f), concrete);
+                Box(root, new Vector3(side * (halfL + 3.1f), 0.5f, 0f), new Vector3(0.3f, 1f, halfW * 2f + 8f), concrete);
+            }
+
+            // advertising boards, alternating colours, just outside the safety zone
+            int boards = 14;
+            for (int i = 0; i < boards; i++)
+            {
+                float t = (i + 0.5f) / boards;
+                float x = Mathf.Lerp(-halfL - 1.5f, halfL + 1.5f, t);
+                Material mat = i % 2 == 0 ? boardA : boardB;
+                Box(root, new Vector3(x, 0.55f, -(halfW + 1.6f)), new Vector3((halfL * 2f + 3f) / boards - 0.15f, 1.1f, 0.12f), mat);
+                Box(root, new Vector3(x, 0.55f, halfW + 1.6f), new Vector3((halfL * 2f + 3f) / boards - 0.15f, 1.1f, 0.12f), mat);
+            }
+            for (int i = 0; i < 6; i++)
+            {
+                float t = (i + 0.5f) / 6f;
+                float z = Mathf.Lerp(-halfW - 1.5f, halfW + 1.5f, t);
+                Material mat = i % 2 == 0 ? boardB : boardA;
+                Box(root, new Vector3(-(halfL + 1.6f), 0.55f, z), new Vector3(0.12f, 1.1f, (halfW * 2f + 3f) / 6f - 0.15f), mat);
+                Box(root, new Vector3(halfL + 1.6f, 0.55f, z), new Vector3(0.12f, 1.1f, (halfW * 2f + 3f) / 6f - 0.15f), mat);
+            }
+
+            // roof and light panels
+            Box(root, new Vector3(0f, 12.5f, 0f), new Vector3(halfL * 2f + 26f, 0.5f, halfW * 2f + 26f), roofMat);
+            Material lightMat = Mat(new Color(1f, 0.98f, 0.9f));
+            for (int i = -1; i <= 1; i += 2)
+            {
+                Box(root, new Vector3(0f, 12.1f, i * 6f), new Vector3(halfL * 1.4f, 0.15f, 0.8f), lightMat);
+                Box(root, new Vector3(i * halfL * 0.55f, 12.1f, 0f), new Vector3(0.8f, 0.15f, halfW * 1.4f), lightMat);
+            }
+        }
+
+
+
+        /// <summary>
+        /// The detail that makes the hall read as a real arena on camera: ventilation, the lighting truss,
+        /// shot clocks, a seated crowd and the television camera platforms.
+        /// </summary>
+        private static void BuildArenaDetail()
+        {
+            var root = new GameObject("ArenaDetail").transform;
+            root.SetParent(Root, false);
+
+            float halfL = HandballSpec.HalfLength;
+            float halfW = HandballSpec.HalfWidth;
+
+            Material metal = Mat(new Color(0.42f, 0.44f, 0.47f));
+            Material duct = Mat(new Color(0.55f, 0.56f, 0.58f));
+            Material grille = Mat(new Color(0.30f, 0.31f, 0.33f));
+            Material lamp = Mat(new Color(1f, 0.99f, 0.93f));
+            Material housing = Mat(new Color(0.08f, 0.09f, 0.10f));
+            Material clockBody = Mat(new Color(0.06f, 0.06f, 0.07f));
+            Material clockFace = Mat(new Color(0.90f, 0.25f, 0.10f));
+
+            // ---- ventilation: supply ducts under the roof with grilles, plus end-wall extractors
+            for (int i = -1; i <= 1; i += 2)
+            {
+                float z = i * (halfW + 2.4f);
+                Box(root, new Vector3(0f, 10.9f, z), new Vector3(halfL * 1.9f, 0.55f, 0.55f), duct);
+                for (int k = -6; k <= 6; k++)
+                    Box(root, new Vector3(k * 2.6f, 10.6f, z), new Vector3(0.9f, 0.08f, 0.5f), grille);
+            }
+            for (int i = -1; i <= 1; i += 2)
+            {
+                float x = i * (halfL + 4.2f);
+                Box(root, new Vector3(x, 8.4f, 0f), new Vector3(0.4f, 1.6f, 3.2f), duct);
+                for (int k = -2; k <= 2; k++)
+                    Box(root, new Vector3(x, 8.4f + k * 0.32f, 0f), new Vector3(0.12f, 0.10f, 2.8f), grille);
+            }
+
+            // ---- lighting truss: a steel grid with lamp banks aimed at the floor
+            for (int i = -1; i <= 1; i += 2)
+            {
+                float z = i * 5.5f;
+                Box(root, new Vector3(0f, 11.9f, z), new Vector3(halfL * 2f + 6f, 0.18f, 0.18f), metal);
+                for (int k = -3; k <= 3; k++)
+                    Box(root, new Vector3(k * 6.5f, 11.75f, z), new Vector3(1.6f, 0.22f, 0.55f), lamp);
+            }
+            for (int i = -1; i <= 1; i += 2)
+            {
+                float x = i * (halfL - 2f);
+                Box(root, new Vector3(x, 11.9f, 0f), new Vector3(0.18f, 0.18f, halfW * 2f + 4f), metal);
+            }
+
+            // ---- shot clocks on a post behind each goal, facing the court
+            for (int i = -1; i <= 1; i += 2)
+            {
+                float x = i * (halfL + 2.2f);
+                Box(root, new Vector3(x, 1.5f, halfW * 0.55f), new Vector3(0.14f, 3f, 0.14f), metal);
+                Box(root, new Vector3(x, 3.1f, halfW * 0.55f), new Vector3(0.35f, 0.75f, 0.75f), clockBody);
+                Box(root, new Vector3(x - i * 0.19f, 3.1f, halfW * 0.55f), new Vector3(0.03f, 0.55f, 0.55f), clockFace);
+            }
+
+            // ---- a seated crowd: rows of bodies in the stands, colours hashed so the rows read as people
+            Color[] crowdColours =
+            {
+                new Color(0.16f, 0.20f, 0.32f), new Color(0.35f, 0.12f, 0.14f), new Color(0.55f, 0.55f, 0.58f),
+                new Color(0.20f, 0.30f, 0.22f), new Color(0.62f, 0.52f, 0.18f), new Color(0.10f, 0.10f, 0.12f),
+                new Color(0.72f, 0.70f, 0.66f)
+            };
+            Material[] crowdMats = new Material[crowdColours.Length];
+            for (int c = 0; c < crowdColours.Length; c++) crowdMats[c] = Mat(crowdColours[c]);
+
+            const int tiers = 9;
+            const float tierDepth = 0.85f, tierRise = 0.42f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                for (int tier = 0; tier < tiers; tier++)
+                {
+                    float offset = 3.5f + tier * tierDepth;
+                    float y = 0.3f + tier * tierRise + 0.30f;
+                    float width = 2f + tier * 2f * tierDepth;
+
+                    // long sides
+                    int seats = 26;
+                    for (int s = 0; s < seats; s++)
+                    {
+                        if ((s * 7 + tier * 3 + side) % 11 == 0) continue;   // empty seats
+                        float x = Mathf.Lerp(-(halfL + width * 0.5f), halfL + width * 0.5f, (s + 0.5f) / seats);
+                        int hash = (s * 31 + tier * 17 + (side + 2) * 7) & 0x7fffffff;
+                        Material m = crowdMats[hash % crowdMats.Length];
+                        float h = 0.55f + 0.10f * ((hash >> 3) % 4);
+                        Box(root, new Vector3(x, y + h * 0.5f, side * (halfW + offset)),
+                            new Vector3(0.42f, h, 0.34f), m);
+                    }
+
+                    // behind the goals
+                    int endSeats = 11;
+                    for (int s = 0; s < endSeats; s++)
+                    {
+                        if ((s * 5 + tier) % 9 == 0) continue;
+                        float z = Mathf.Lerp(-(halfW + width * 0.5f), halfW + width * 0.5f, (s + 0.5f) / endSeats);
+                        int hash = (s * 23 + tier * 13 + (side + 2) * 5) & 0x7fffffff;
+                        Material m = crowdMats[hash % crowdMats.Length];
+                        float h = 0.55f + 0.10f * ((hash >> 3) % 4);
+                        Box(root, new Vector3(side * (halfL + offset), y + h * 0.5f, z),
+                            new Vector3(0.34f, h, 0.42f), m);
+                    }
+                }
+            }
+
+            // ---- television camera platforms, one per broadcast position
+            BuildTvCamera(root, new Vector3(0f, 6.4f, -(halfW + 8.5f)), new Vector3(0f, -1f, 1f), metal, housing);
+            BuildTvCamera(root, new Vector3(-(halfL + 7.5f), 7.2f, -(halfW + 6f)), new Vector3(1f, -1f, 1f), metal, housing);
+            BuildTvCamera(root, new Vector3(halfL + 7.5f, 7.2f, -(halfW + 6f)), new Vector3(-1f, -1f, 1f), metal, housing);
+            BuildTvCamera(root, new Vector3(0f, 3.2f, halfW + 3.4f), new Vector3(0f, -0.35f, -1f), metal, housing);
+        }
+
+        private static void BuildTvCamera(Transform parent, Vector3 pos, Vector3 aim, Material metal, Material body)
+        {
+            Box(parent, pos + new Vector3(0f, -0.25f, 0f), new Vector3(1.1f, 0.12f, 0.8f), metal);
+            Box(parent, pos + new Vector3(0f, -0.9f, 0f), new Vector3(0.12f, 1.3f, 0.12f), metal);
+            Vector3 dir = aim.normalized;
+            Box(parent, pos + dir * 0.35f, new Vector3(0.34f, 0.30f, 0.62f), body);
+            Box(parent, pos + dir * 0.78f, new Vector3(0.22f, 0.22f, 0.22f), metal);
+        }
+
+        /// <summary>The substitution area: bench, seats, the coach and the match delegate's table.</summary>
+        private static void BuildBench()
+        {
+            var root = new GameObject("Bench").transform;
+            root.SetParent(Root, false);
+
+            Material benchMat = Mat(new Color(0.12f, 0.30f, 0.55f));
+            Material tableMat = Mat(new Color(0.16f, 0.16f, 0.18f));
+            Material skin = Mat(new Color(0.66f, 0.50f, 0.38f));
+            Material kitA = Mat(new Color(0.10f, 0.35f, 0.75f));
+            Material kitB = Mat(new Color(0.80f, 0.15f, 0.15f));
+            Material suit = Mat(new Color(0.14f, 0.14f, 0.16f));
+
+            float halfL = HandballSpec.HalfLength;
+            float halfW = HandballSpec.HalfWidth;
+
+            // bench rows on both halves of the substitution side
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float z = -(halfW + 2.4f);
+                Box(root, new Vector3(side * 6f, 0.45f, z), new Vector3(9f, 0.12f, 0.55f), benchMat);
+                Box(root, new Vector3(side * 6f, 0.85f, z - 0.35f), new Vector3(9f, 0.55f, 0.10f), benchMat);
+
+                // substitutes sitting on the bench
+                for (int i = 0; i < 6; i++)
+                {
+                    float x = side * 6f - 3.4f + i * 1.35f;
+                    Material kit = side < 0 ? kitA : kitB;
+                    Box(root, new Vector3(x, 0.85f, z), new Vector3(0.42f, 0.55f, 0.30f), kit);
+                    Box(root, new Vector3(x, 1.24f, z + 0.02f), new Vector3(0.20f, 0.22f, 0.20f), skin);
+                }
+
+                // the coach standing at the edge of his area
+                float coachX = side * (HandballSpec.SubstitutionAreaHalfWidth + 0.6f);
+                Box(root, new Vector3(coachX, 1.15f, z), new Vector3(0.42f, 0.75f, 0.28f), suit);
+                Box(root, new Vector3(coachX, 1.68f, z), new Vector3(0.20f, 0.23f, 0.20f), skin);
+
+                // the delegate's table at the centre line
+                Box(root, new Vector3(side * 1.2f, 0.72f, z - 0.9f), new Vector3(1.6f, 0.08f, 0.7f), tableMat);
+                Box(root, new Vector3(side * 1.2f, 0.36f, z - 0.9f), new Vector3(0.08f, 0.72f, 0.08f), tableMat);
+            }
+
+            // the scoreboard: a dark panel with the two team colours, high above the centre line
+            Material panel = Mat(new Color(0.05f, 0.05f, 0.06f));
+            Box(root, new Vector3(0f, 7.2f, -(halfW + 12f)), new Vector3(9f, 3.2f, 0.25f), panel);
+            Box(root, new Vector3(-2.4f, 7.2f, -(halfW + 11.85f)), new Vector3(3.6f, 2.6f, 0.06f), kitA);
+            Box(root, new Vector3(2.4f, 7.2f, -(halfW + 11.85f)), new Vector3(3.6f, 2.6f, 0.06f), kitB);
         }
 
         private static void Box(Transform parent, Vector3 pos, Vector3 size, Material mat)

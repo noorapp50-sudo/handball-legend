@@ -22,6 +22,10 @@ namespace Handball.Core
         public float PassiveClock;
         public int PassesInPossession;
         public float PossessionTime;
+        public bool EmptyGoal;          // goalkeeper pulled for a seventh court player
+        public Player EmptyGoalExtra;   // the court player who came on for him
+        public Player PulledKeeper;     // the keeper waiting on the bench
+        public bool PatientPossession;
 
         // Team-level stats
         public int Shots;
@@ -45,6 +49,13 @@ namespace Handball.Core
         {
             foreach (var p in Players)
                 if (p.OnCourt && p.IsGoalkeeper) return p;
+            return null;
+        }
+
+        public Player GoalkeeperAnywhere()
+        {
+            foreach (var p in Players)
+                if (p.IsGoalkeeper && !p.IsDisqualified) return p;
             return null;
         }
 

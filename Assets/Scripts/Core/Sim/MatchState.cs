@@ -41,6 +41,7 @@ namespace Handball.Core
 
     public sealed class MatchState
     {
+        public Difficulty Difficulty = Difficulty.Normal;
         public int Half = 1;
         public float ClockSeconds = HandballSpec.HalfDuration;   // remaining in the current half
         public float MatchClock;                                 // elapsed match time, for the event log

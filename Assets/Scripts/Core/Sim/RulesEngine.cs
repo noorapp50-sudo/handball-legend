@@ -88,18 +88,22 @@ namespace Handball.Core
                 if (p == null) return PunishmentType.None;
                 Team team = _m.TeamOf(p.Side);
 
-                // Direct suspension class: destroying a clear chance, fast-break fouls, area entry with the ball.
-                bool directSuspension = clearChance || foul == FoulType.AreaEntry;
+                // Direct suspension class: destroying a clear chance, area entry with the ball.
+                if (clearChance || foul == FoulType.AreaEntry) return Suspend(p, foul);
 
-                if (directSuspension || p.Warnings > 0 || p.SuspensionCount > 0 || team.Warnings >= HandballSpec.MaxTeamWarnings)
+                // otherwise the ladder: one warning per player while the team has warnings left
+                if (p.Warnings == 0 && team.Warnings < HandballSpec.MaxTeamWarnings)
                 {
-                    return Suspend(p, foul);
+                    p.Warnings++;
+                    team.Warnings++;
+                    _m.State.Log(MatchEventType.Warning, p.Side, p, "warning", p.Position);
+                    return PunishmentType.Warning;
                 }
 
-                p.Warnings++;
-                team.Warnings++;
-                _m.State.Log(MatchEventType.Warning, p.Side, p, "warning", p.Position);
-                return PunishmentType.Warning;
+                // after that only the serious fouls are suspensions; the rest stay free throws
+                // progressive punishment: a repeat offender is more likely to sit down, but not automatically
+                if (_m.Rng.Chance(p.SuspensionCount > 0 ? 0.55f : 0.22f)) return Suspend(p, foul);
+                return PunishmentType.None;
             }
 
             public PunishmentType Suspend(Player p, FoulType foul)
@@ -138,12 +142,21 @@ namespace Handball.Core
 
             team.PassiveClock += dt;
 
-            if (!team.PassiveWarningActive && team.PassiveClock > 22f)
+            if (!team.PassiveWarningActive && team.PassiveClock > 45f)
             {
                 team.PassiveWarningActive = true;
                 team.PassesSinceWarning = 0;
                 _m.State.Log(MatchEventType.PassivePlayWarning, team.Side, null,
                     "forewarning signal for passive play", _m.Ball.Position);
+            }
+
+            // the referee's judgement is not only a pass count: after the forewarning the attack must produce
+            // a clear chance, and holding the ball without passing is exactly the passive play the rule targets
+            if (team.PassiveWarningActive && team.PassiveClock > 45f + 12f)
+            {
+                _m.State.Log(MatchEventType.PassivePlayCall, team.Side, null, "passive play", _m.Ball.Position);
+                _m.AwardFreeThrow(_m.Other(team.Side), _m.Ball.Position, "passive play", null);
+                return;
             }
 
             if (team.PassiveWarningActive && team.PassesSinceWarning > HandballSpec.PassiveMaxPasses)

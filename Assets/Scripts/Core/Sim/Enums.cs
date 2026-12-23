@@ -2,6 +2,9 @@ namespace Handball.Core
 {
     public enum Side { Home = 0, Away = 1 }
 
+    /// <summary>How hard the opposition and your own side play.</summary>
+    public enum Difficulty { Easy, Normal, Hard }
+
     public enum PlayerRole { Goalkeeper, LeftWing, LeftBack, CentreBack, RightBack, RightWing, Pivot }
 
     public enum PlayerState

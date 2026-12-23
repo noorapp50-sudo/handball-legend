@@ -79,15 +79,35 @@ namespace Handball.Core
             float shift = PlayerMotor.Clamp(ballZ * 0.45f, -3.2f, 3.2f);
             z += shift;
 
-            // press the ball carrier when he is inside the 9 m line and this defender is the closest
+            // press the ball carrier when he is inside the 9 m line: the nearest defender takes him,
+            // a second defender steps out a metre behind to cover the shooting lane (a real 6-0 helps,
+            // it does not leave the shooter alone behind the first block)
             Player carrier = _m.Ball.Holder;
-            if (carrier != null && carrier.Side != _team.Side && p == _m.ClosestDefenderTo(carrier))
+            if (carrier != null && carrier.Side != _team.Side)
             {
                 float carrierDepth = CourtGeometry.DistanceToGoalLine(carrier.Position, DefendDir);
                 if (carrierDepth < 9.5f)
                 {
-                    depth = Math.Min(carrierDepth - 0.4f, 9.6f);
-                    z = carrier.Position.Z;
+                    Player first = _m.ClosestDefenderTo(carrier);
+                    Player second = null;
+                    float bestGap = 99f;
+                    foreach (var d in _team.OnCourtPlayers())
+                    {
+                        if (d == first || d.IsGoalkeeper || !d.IsActive) continue;
+                        float dd = (d.Position - carrier.Position).LengthXZ;
+                        if (dd < bestGap) { bestGap = dd; second = d; }
+                    }
+
+                    if (p == first)
+                    {
+                        depth = Math.Min(carrierDepth - 0.4f, 9.6f);
+                        z = carrier.Position.Z;
+                    }
+                    else if (p == second && bestGap < 6.5f)
+                    {
+                        depth = Math.Min(carrierDepth - 1.5f, 8.8f);
+                        z = carrier.Position.Z * 0.55f;
+                    }
                 }
             }
 
