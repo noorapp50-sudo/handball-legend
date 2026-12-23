@@ -220,6 +220,33 @@ namespace Handball.Unity
                 }
             }
 
+            // The hall was open above the stands: the top row is at 3.7 m and the roof at 16.5 m, so a camera
+            // above the stands looked out of the building and the empty background filled half the frame as a
+            // flat grey slab. Four walls close the hall from the top row up to the roof, and they are solid so
+            // the camera cast has something to pull against.
+            {
+                float wallTop = 16.4f, wallBottom = 3.2f;
+                float wallY = (wallTop + wallBottom) * 0.5f;
+                float wallH = wallTop - wallBottom;
+                float standEdge = 3.5f + (tiers - 1) * tierDepth + tierDepth * 0.5f;   // outer face of the last row
+                float longSpan = halfL * 2f + 26f;
+                float endSpan = halfW * 2f + 26f;
+                Material wallMat = Mat(new Color(0.13f, 0.15f, 0.19f));      // dark hall shell
+                Material bandMat = Mat(new Color(0.30f, 0.33f, 0.38f));      // a lit band under the roof
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Box(root, new Vector3(0f, wallY, side * (halfW + standEdge)),
+                        new Vector3(longSpan, wallH, 0.4f), wallMat, true);
+                    Box(root, new Vector3(side * (halfL + standEdge), wallY, 0f),
+                        new Vector3(0.4f, wallH, endSpan), wallMat, true);
+                    // a lighter band at the top so the wall reads as a building, not a black void
+                    Box(root, new Vector3(0f, wallTop - 1.2f, side * (halfW + standEdge - 0.3f)),
+                        new Vector3(longSpan, 1.6f, 0.12f), bandMat);
+                    Box(root, new Vector3(side * (halfL + standEdge - 0.3f), wallTop - 1.2f, 0f),
+                        new Vector3(0.12f, 1.6f, endSpan), bandMat);
+                }
+            }
+
             // barrier walls between the court and the first row
             for (int side = -1; side <= 1; side += 2)
             {

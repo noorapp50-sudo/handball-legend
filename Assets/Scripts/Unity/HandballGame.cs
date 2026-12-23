@@ -72,11 +72,15 @@ namespace Handball.Unity
                     _camStyle.normal.textColor = Color.white;
                 }
                 GUI.color = new Color(0f, 0f, 0f, 0.55f);
-                GUI.DrawTexture(new Rect(8f, 8f, 430f, 34f), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(8f, 8f, 700f, 148f), Texture2D.whiteTexture);
                 GUI.color = Color.white;
-                GUI.Label(new Rect(14f, 12f, 420f, 26f),
-                    "CAM mode " + CameraMode + "   wanted " + _camWanted.ToString("0.0") +
-                    " m   actual " + _camActual.ToString("0.0") + " m", _camStyle);
+                Vector3 cp = Cam != null ? Cam.transform.position : Vector3.zero;
+                GUI.Label(new Rect(14f, 10f, 690f, 140f),
+                    "CAM mode " + CameraMode + " -> shot " + _camResolved +
+                    "   wanted " + _camWanted.ToString("0.0") + " m   actual " + _camActual.ToString("0.0") + " m\n" +
+                    "pos " + cp.x.ToString("0.0") + " " + cp.y.ToString("0.0") + " " + cp.z.ToString("0.0") +
+                    "   colliders " + _camColliders + "\n" +
+                    _camCast + "\n" + _camInside + "\n" + _camNear, _camStyle);
             }
 
             if (string.IsNullOrEmpty(_bootError))
@@ -477,6 +481,11 @@ namespace Handball.Unity
         // named constant so the intent is explicit and it is one place to change if layers are ever added.
         private const int CameraBlockers = ~0;
         private float _camWanted, _camActual;
+        // F1 diagnostics: the cast result, the overlap at the final position, the collider count and the two
+        // nearest pieces of geometry by name. A grey slab with no collider is invisible to a cast, so the
+        // nearest renderer is what names it.
+        private string _camCast = "cast -", _camInside = "inside -", _camNear = "near -";
+        private int _camResolved, _camColliders, _dbgTick;
         private GUIStyle _camStyle;
         private bool _camDebug;
 
@@ -491,6 +500,7 @@ namespace Handball.Unity
             int mode = CameraMode;
             bool cut = false;
             if (mode == 0) mode = Director(ball, out cut);
+            _camResolved = mode;
 
             Vector3 target, wanted;
             switch (mode)
@@ -528,8 +538,10 @@ namespace Handball.Unity
 
             // the camera stays inside the hall: the steadicam used to follow the ball out through the
             // boards and end up in the crowd, half the frame filled with seats
-            wanted.x = Mathf.Clamp(wanted.x, -(halfL + 9.5f), halfL + 9.5f);
-            wanted.z = Mathf.Clamp(wanted.z, -(halfW + 10.5f), halfW + 10.5f);
+            wanted.x = Mathf.Clamp(wanted.x, -(halfL + 9.6f), halfL + 9.6f);
+            // the hall's walls sit at halfW + 10.1, so the camera stops short of them: 10.5 put it inside the
+            // wall, where the wall filled the frame and the cast could not report it
+            wanted.z = Mathf.Clamp(wanted.z, -(halfW + 9.6f), halfW + 9.6f);
             wanted.y = Mathf.Clamp(wanted.y, 2.4f, 9.5f);   // well under the roof, which otherwise fills the frame
 
             // The camera must not end up inside the stands, a wall or the roof. A thin ray slipped past the
@@ -554,6 +566,7 @@ namespace Handball.Unity
                 }
             }
             _camActual = (wanted - pivot).magnitude;
+            if (_camDebug) CamDiag(pivot, wanted);
 
             if (cut)
             {
@@ -566,6 +579,45 @@ namespace Handball.Unity
                 Cam.transform.position = Vector3.Lerp(Cam.transform.position, wanted, Time.deltaTime * speed);
             }
             Cam.transform.LookAt(target + new Vector3(0f, 0.6f, 0f));
+        }
+
+        /// <summary>
+        /// Everything F1 needs to name the thing in front of the lens. Runs on the resolved position, not the
+        /// gliding one, so it describes what the clamp decided.
+        /// </summary>
+        private void CamDiag(Vector3 pivot, Vector3 wanted)
+        {
+            if ((++_dbgTick % 20) != 0) return;
+            Vector3 d = wanted - pivot;
+            float dist = d.magnitude;
+            _camCast = "cast none";
+            if (dist > 0.01f)
+            {
+                RaycastHit h;
+                if (Physics.SphereCast(pivot, 0.7f, d / dist, out h, dist, CameraBlockers, QueryTriggerInteraction.Ignore))
+                    _camCast = "cast " + ColliderName(h.collider) + " at " + h.distance.ToString("0.0") + " m";
+            }
+            var inside = Physics.OverlapSphere(wanted, 0.55f, CameraBlockers, QueryTriggerInteraction.Ignore);
+            _camInside = inside.Length == 0 ? "inside clear" : "inside " + ColliderName(inside[0]) + " x" + inside.Length;
+            _camColliders = UnityEngine.Object.FindObjectsOfType<Collider>().Length;
+
+            Vector3 pos = Cam.transform.position;
+            var rends = UnityEngine.Object.FindObjectsOfType<MeshRenderer>();
+            string first = "none", second = "none";
+            float bd = float.MaxValue, sd = float.MaxValue;
+            foreach (var r in rends)
+            {
+                if (r == null || !r.enabled) continue;
+                float dd = Vector3.Distance(r.bounds.ClosestPoint(pos), pos);
+                if (dd < bd) { sd = bd; second = first; bd = dd; first = r.gameObject.name; }
+                else if (dd < sd) { sd = dd; second = r.gameObject.name; }
+            }
+            _camNear = "near " + first + " " + bd.ToString("0.0") + " m / " + second + " " + sd.ToString("0.0") + " m";
+        }
+
+        private static string ColliderName(Collider c)
+        {
+            return c == null ? "?" : c.gameObject.name;
         }
 
         private int _shotIndex;
