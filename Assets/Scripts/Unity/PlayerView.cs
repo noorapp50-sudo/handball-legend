@@ -423,12 +423,14 @@ namespace Handball.Unity
             _rig.Pose(Biped.FootL, -knee * 0.3f, 0f, 0f);
             _rig.Pose(Biped.FootR, -crouch * 60f, 0f, 0f);
 
-            // arms: from the T-pose, 72 degrees brings them down beside the body
+            // arms: the Rocketbox rest pose is an A-pose, the arm already 44 degrees below horizontal,
+            // so only about 34 more degrees brings it straight down beside the body. Rotating further
+            // swings it across the chest, which is what a 72 degree guess looked like.
             float raise = Mathf.Clamp(armRaiseCache, -40f, 110f);
-            float down = 72f - raise * 0.85f;
+            float down = 34f - raise * 0.55f;
             _rig.Pose(Biped.UpperArmL, armSwingCache * 0.55f - 6f, 0f, -down);
             _rig.Pose(Biped.UpperArmR, -armSwingCache * 0.5f - 6f, 0f, down);
-            float elbow = 16f + Mathf.Abs(armSwingCache) * 0.18f + (tired * 10f);
+            float elbow = 10f + Mathf.Abs(armSwingCache) * 0.16f + (tired * 8f);
             _rig.Pose(Biped.ForearmL, -elbow, 0f, 0f);
             _rig.Pose(Biped.ForearmR, -elbow, 0f, 0f);
         }
