@@ -24,6 +24,12 @@ namespace Handball.Unity
         private float _accumulator;
         private float _celebrateTimer;
         private bool _humanMode;
+        private readonly PlayerModelLibrary _models = new PlayerModelLibrary();
+        private static readonly string[] BodyFiles =
+        {
+            "Male_Adult_01.glb", "Male_Adult_04.glb", "Male_Adult_06.glb", "Male_Adult_09.glb",
+            "Male_Adult_11.glb", "Male_Adult_14.glb", "Male_Adult_16.glb", "Male_Adult_19.glb",
+        };
 
         public static HandballGame Instance { get; private set; }
 
@@ -50,9 +56,11 @@ namespace Handball.Unity
             CreateRefereeViews();
             CreateBall();
             _audio = MatchAudio.Create(transform);
+            _audio.SetVolume(MatchAudio.SavedVolume);
             _crowd = CrowdFx.Create(transform);
             CreateCamera();
             HudView.Create(this);
+            StartCoroutine(LoadBodies());
         }
 
         private void SetupLighting()
@@ -85,6 +93,35 @@ namespace Handball.Unity
                     p.IsGoalkeeper ? awayKeeperShorts : awayShorts);
 
             foreach (var kv in _views) kv.Value.gameObject.SetActive(kv.Key.OnCourt);
+            if (_models.Loaded) AttachBodies();
+        }
+
+        /// <summary>
+        /// Loads the rigged bodies that ship in StreamingAssets and puts one on every player. Each player
+        /// keeps his own body for the whole match, so the two teams never share a face.
+        /// </summary>
+        private System.Collections.IEnumerator LoadBodies()
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            yield return _models.LoadAll(this, BodyFiles, shader);
+            if (_models.Loaded) AttachBodies();
+            else Debug.LogWarning("no player bodies loaded: " + _models.Error);
+        }
+
+        private void AttachBodies()
+        {
+            int i = 0;
+            foreach (var kv in _views)
+            {
+                string file = BodyFiles[Mathf.Abs(kv.Key.Id + i) % BodyFiles.Length];
+                if (_models.Templates.TryGetValue(file, out GameObject template))
+                {
+                    float scale = kv.Key.Height > 0.5f ? kv.Key.Height / 1.90f : 1f;
+                    kv.Value.AttachModel(template, scale);
+                }
+                i++;
+            }
         }
 
         private void CreateRefereeViews()
@@ -250,14 +287,19 @@ namespace Handball.Unity
                 {
                     case MatchEventType.Goal:
                         _audio.Goal();
+                        _audio.Net();
                         if (_crowd != null) _crowd.Celebrate();
                         SignalNearest(ev, 6f);
                         break;
-                    case MatchEventType.Foul:
                     case MatchEventType.Suspension:
                     case MatchEventType.Disqualification:
-                    case MatchEventType.PassivePlayCall:
                     case MatchEventType.Timeout:
+                        // the table horn, not the referee: this is the hall announcing a punishment
+                        _audio.Buzzer();
+                        SignalNearest(ev, 18f);
+                        break;
+                    case MatchEventType.Foul:
+                    case MatchEventType.PassivePlayCall:
                     case MatchEventType.SevenMetre:
                         _audio.Whistle();
                         // the referee nearest the action raises his arm

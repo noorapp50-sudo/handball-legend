@@ -617,6 +617,10 @@ namespace Handball.Unity
                 if (awayDown > 0) status += (status.Length > 0 ? "   ·   " : "") + away.Name + " " + awayDown + " down";
                 if (s.Possession == Side.Home && home.PassiveWarningActive) status += (status.Length > 0 ? "   ·   " : "") + "passive warning: " + home.Name;
                 if (s.Possession == Side.Away && away.PassiveWarningActive) status += (status.Length > 0 ? "   ·   " : "") + "passive warning: " + away.Name;
+                // the referee is letting a fouled attack run: the punishment is waiting for the next stoppage
+                if (_game.Engine.AdvantageActive) status += (status.Length > 0 ? "   ·   " : "") + "ADVANTAGE";
+                if (home.TimeoutsLeft > 0 || away.TimeoutsLeft > 0)
+                    status += (status.Length > 0 ? "   ·   " : "") + "T/O " + home.TimeoutsLeft + "-" + away.TimeoutsLeft;
                 _statusText.text = status;
             }
 

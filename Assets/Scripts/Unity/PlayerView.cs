@@ -22,6 +22,9 @@ namespace Handball.Unity
         private float _phase;
         private float _armSwing;
         private float _kneeLift;
+        private float armSwingCache;
+        private float armRaiseCache;
+        private float _lean, _twist;
 
         // body animation state that has to survive between frames
         private float _yaw;
@@ -29,6 +32,11 @@ namespace Handball.Unity
         private bool _wasAirborne;
         private float _landTimer;
         private float _lateralRoll;
+
+        // a real rigged body, when one was loaded; the primitive body is hidden behind it
+        private BoneRig _rig;
+        private Transform _body;
+        private Transform _bodyRoot;
 
         public static PlayerView Create(Player model, Transform parent, Color shirt, Color shorts)
         {
@@ -285,6 +293,9 @@ namespace Handball.Unity
                     break;
             }
 
+            armSwingCache = _armSwing;
+            armRaiseCache = armRaise;
+
             if (_thighL != null && Model.State == PlayerState.Airborne)
             {
                 // legs tucked under the body in flight, then the landing leg reaches for the floor
@@ -337,6 +348,8 @@ namespace Handball.Unity
                 _spine.localRotation = Quaternion.Euler(lean, twist, _lateralRoll);
                 _chest.localRotation = Quaternion.Euler(-lean * 0.45f, -twist * 0.6f, 0f);
                 _neck.localRotation = Quaternion.Euler(-lean * 0.55f, -twist * 0.4f, 0f);
+                _lean = lean;
+                _twist = twist;
 
                 // a real stride drops the hips at mid-stance and lifts them at push-off
                 float bob = -Mathf.Abs(Mathf.Cos(_phase)) * 0.045f * stride;
@@ -353,6 +366,71 @@ namespace Handball.Unity
                 _shinL.localRotation = Quaternion.Euler(14f, 0f, 0f);
                 _shinR.localRotation = Quaternion.Euler(14f, 0f, 0f);
             }
+
+            if (_rig != null) ApplyRig(swing, knee, crouch, _lean, _twist, stride, moving, tired);
+        }
+
+        /// <summary>
+        /// Put a loaded model on this player and hide the primitive body. The rig is scaled to the
+        /// player's real height and its feet stay on the floor, because the model's origin is at the feet.
+        /// </summary>
+        public void AttachModel(GameObject template, float heightScale)
+        {
+            if (template == null || _rig != null) return;
+            _body = Instantiate(template, transform).transform;
+            _body.name = "Body";
+            _body.localPosition = Vector3.zero;
+            _body.localRotation = Quaternion.identity;
+            _body.localScale = Vector3.one * heightScale;
+            _body.gameObject.SetActive(true);
+            _rig = new BoneRig(_body);
+            _bodyRoot = _body;
+
+            // the blocky body is scaffolding now: keep its animation code running, hide its skin
+            foreach (var r in GetComponentsInChildren<Renderer>(true))
+                if (!r.transform.IsChildOf(_body)) r.enabled = false;
+        }
+
+        public bool HasBody => _rig != null;
+
+        /// <summary>
+        /// The same motion, expressed on a humanoid skeleton. Arms hang at 72 degrees from the T-pose
+        /// (the Rocketbox rest pose), knees bend positive, and a forward stride is negative pitch.
+        /// Signs were checked by rendering the poses offline before wiring them here.
+        /// </summary>
+        private void ApplyRig(float swing, float knee, float crouch, float lean, float twist, float stride, bool moving, float tired)
+        {
+            if (_rig == null) return;
+
+            // hips carry the bob of the stride and the drop of a landing
+            float bob = -Mathf.Abs(Mathf.Cos(_phase)) * 0.05f * stride - crouch;
+            _bodyRoot.localPosition = new Vector3(0f, bob, 0f);
+
+            float dive = 0f;
+            if (Model.IsGoalkeeper && Model.State == PlayerState.Airborne)
+                dive = Model.Velocity.Z >= 0f ? -40f : 40f;
+            _rig.Pose(Biped.Hips, 0f, 0f, dive + _lateralRoll * 0.35f);
+
+            _rig.Pose(Biped.Spine, lean * 0.55f, twist, _lateralRoll * 0.5f);
+            _rig.Pose(Biped.Chest, -lean * 0.25f, -twist * 0.5f, 0f);
+            _rig.Pose(Biped.Neck, -lean * 0.45f, -twist * 0.35f, 0f);
+
+            // legs: negative pitch swings the thigh forward, positive knee bends the calf back
+            _rig.Pose(Biped.ThighL, -swing, 0f, -3f);
+            _rig.Pose(Biped.ThighR, swing, 0f, 3f);
+            _rig.Pose(Biped.CalfL, knee, 0f, 0f);
+            _rig.Pose(Biped.CalfR, Mathf.Max(0f, Mathf.Sin(_phase + 3.7f)) * 55f * stride + crouch * 120f, 0f, 0f);
+            _rig.Pose(Biped.FootL, -knee * 0.3f, 0f, 0f);
+            _rig.Pose(Biped.FootR, -crouch * 60f, 0f, 0f);
+
+            // arms: from the T-pose, 72 degrees brings them down beside the body
+            float raise = Mathf.Clamp(armRaiseCache, -40f, 110f);
+            float down = 72f - raise * 0.85f;
+            _rig.Pose(Biped.UpperArmL, armSwingCache * 0.55f - 6f, 0f, -down);
+            _rig.Pose(Biped.UpperArmR, -armSwingCache * 0.5f - 6f, 0f, down);
+            float elbow = 16f + Mathf.Abs(armSwingCache) * 0.18f + (tired * 10f);
+            _rig.Pose(Biped.ForearmL, -elbow, 0f, 0f);
+            _rig.Pose(Biped.ForearmR, -elbow, 0f, 0f);
         }
     }
 }
