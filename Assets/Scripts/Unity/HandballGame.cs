@@ -16,6 +16,8 @@ namespace Handball.Unity
 
         private readonly Dictionary<Player, PlayerView> _views = new Dictionary<Player, PlayerView>();
         private readonly List<RefereeView> _refereeViews = new List<RefereeView>();
+        private MatchAudio _audio;
+        private int _lastAudioEvent;
         // a player who has just been suspended or substituted walks to the bench instead of vanishing
         private readonly Dictionary<Player, float> _exitTimers = new Dictionary<Player, float>();
         private float _accumulator;
@@ -45,6 +47,7 @@ namespace Handball.Unity
             CreatePlayerViews();
             CreateRefereeViews();
             CreateBall();
+            _audio = MatchAudio.Create(transform);
             CreateCamera();
             HudView.Create(this);
         }
@@ -137,6 +140,7 @@ namespace Handball.Unity
             // the full-time panel in the HUD owns what happens next: rematch or back to the menu
 
             SyncViews();
+            UpdateAudio();
             UpdateCamera();
 
             if (Input.GetKeyDown(KeyCode.Space)) HudView.Instance?.PressShoot();
@@ -178,6 +182,38 @@ namespace Handball.Unity
             Engine.StartMatch();
             CreatePlayerViews();
             CreateRefereeViews();
+        }
+
+        /// <summary>Plays the whistle and the roar for the events that have just happened.</summary>
+        private void UpdateAudio()
+        {
+            if (_audio == null || Engine == null) return;
+            var events = Engine.State.Events;
+            if (events.Count == _lastAudioEvent) return;
+
+            for (int i = _lastAudioEvent; i < events.Count; i++)
+            {
+                var ev = events[i];
+                switch (ev.Type)
+                {
+                    case MatchEventType.Goal:
+                        _audio.Goal();
+                        break;
+                    case MatchEventType.Foul:
+                    case MatchEventType.Suspension:
+                    case MatchEventType.Disqualification:
+                    case MatchEventType.PassivePlayCall:
+                    case MatchEventType.Timeout:
+                    case MatchEventType.SevenMetre:
+                        _audio.Whistle();
+                        break;
+                    case MatchEventType.Block:
+                    case MatchEventType.Rebound:
+                        _audio.Thump();
+                        break;
+                }
+            }
+            _lastAudioEvent = events.Count;
         }
 
         private void SyncViews()

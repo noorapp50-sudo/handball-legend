@@ -1344,7 +1344,13 @@ namespace Handball.Core
                 if (team.ActiveCourtPlayers() < HandballSpec.PlayersPerSide) continue;
                 foreach (var tired in team.OnCourtPlayers())
                 {
-                    if (tired.IsGoalkeeper || tired.Stamina > 0.45f || Ball.Holder == tired) continue;
+                    if (tired.IsGoalkeeper || Ball.Holder == tired) continue;
+
+                    // protect a player on two suspensions: a third one disqualifies him for the rest of the
+                    // match, so a real coach takes him off while the ball is elsewhere
+                    bool atRisk = tired.SuspensionCount >= 2;
+                    if (!atRisk && tired.Stamina > 0.45f) continue;
+                    if (atRisk && !Rng.Chance(0.6f)) continue;
                     Player fresh = null;
                     foreach (var bench in team.Players)
                     {
